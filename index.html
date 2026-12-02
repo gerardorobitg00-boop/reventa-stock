@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reventa · Stock y ventas</title>
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reventa">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<script>
+/* ===== CONFIGURACIÓN =====
+   Pega aquí los datos de tu proyecto de Supabase (Project Settings > API).
+   Si lo dejas vacío, la app funciona solo en este dispositivo, sin sincronizar. */
+window.REVENTA_CONFIG = {
+  supabaseUrl: '',
+  supabaseAnonKey: ''
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.js"></script>
+<script>
+(() => {
+  const cfg = window.REVENTA_CONFIG || {};
+  const configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
+
+  // Inicio de sesión (solo en la versión independiente)
+  function login(sb) {
+    return new Promise(resolve => {
+      const start = async () => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#f4f5f7;display:flex;align-items:center;justify-content:center;padding:20px;font:15px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b2028';
+        wrap.innerHTML = '<form style="width:100%;max-width:340px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;padding:22px;display:grid;gap:12px">' +
+          '<h2 style="margin:0;font-size:20px">📦 Reventa</h2>' +
+          '<div style="color:#6b7280;font-size:13px">Entra con tu cuenta para ver tus datos.</div>' +
+          '<input name="email" type="email" required placeholder="Correo" autocomplete="username" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
+          '<input name="password" type="password" required minlength="6" placeholder="Contraseña" autocomplete="current-password" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
+          '<button type="submit" style="padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer">Entrar</button>' +
+          '<button type="button" data-up style="padding:8px;border:0;background:none;color:#2563eb;font:inherit;cursor:pointer">Crear cuenta</button>' +
+          '<div data-msg style="font-size:13px;color:#dc2626;min-height:18px"></div>' +
+          '</form>';
+        document.body.appendChild(wrap);
+        const form = wrap.querySelector('form');
+        const msg = wrap.querySelector('[data-msg]');
+        const say = (text, bad) => { msg.style.color = bad ? '#dc2626' : '#6b7280'; msg.textContent = text; };
+        async function act(mode) {
+          if (!form.reportValidity()) return;
+          say('Un momento…', false);
+          const email = form.email.value.trim(), password = form.password.value;
+          const res = mode === 'in'
+            ? await sb.auth.signInWithPassword({ email, password })
+            : await sb.auth.signUp({ email, password });
+          if (res.error) return say(res.error.message, true);
+          if (res.data && res.data.session) { wrap.remove(); resolve(res.data.session); }
+          else say('Cuenta creada. Confirma el correo y vuelve a entrar.', false);
+        }
+        form.addEventListener('submit', e => { e.preventDefault(); act('in'); });
+        wrap.querySelector('[data-up]').addEventListener('click', () => act('up'));
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+      else start();
+    });
+  }
+
+  // Adaptador con la misma forma que la capacidad "db" de Claude, sobre Supabase
+  function makeAdapter(sb, uid) {
+    const KIND = { products: 'product', sales: 'sale' };
+    const fetchKind = async kind => {
+      const { data, error } = await sb.from('records').select('id,data').eq('kind', kind);
+      if (error) throw error;
+      return data || [];
+    };
+    const watch = (kinds, onChange, onError) => {
+      let closed = false;
+      const run = async () => {
+        try {
+          const out = {};
+          for (const k of kinds) out[k] = await fetchKind(k);
+          if (!closed) onChange(out);
+        } catch (e) { if (onError) onError(e); }
+      };
+      run();
+      const ch = sb.channel('records-' + Math.random().toString(36).slice(2))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, run)
+        .subscribe();
+      return () => { closed = true; sb.removeChannel(ch); };
+    };
+    const docOf = (kind, id) => ({
+      id, path: kind + '/' + id,
+      async set(data) {
+        const { error } = await sb.from('records').upsert({ user_id: uid, kind, id, data });
+        if (error) throw error;
+      },
+      async delete() {
+        const { error } = await sb.from('records').delete().eq('kind', kind).eq('id', id);
+        if (error) throw error;
+      }
+    });
+    const meta = { meta: 'meta' };
+    return {
+      collection(name) {
+        return {
+          doc: id => docOf(KIND[name], id),
+          onSnapshot(next, error) {
+            return watch([KIND[name]], out => next({
+              docs: out[KIND[name]].map(r => ({ id: r.id, exists: true, data: () => r.data, metadata: { fromCache: false, hasPendingWrites: false } })),
+              metadata: { fromCache: false, hasPendingWrites: false }
+            }), error);
+          }
+        };
+      },
+      doc(path) {
+        if (path !== 'app/meta') throw new Error('ruta no soportada: ' + path);
+        const ref = docOf('meta', 'meta');
+        return Object.assign({}, ref, {
+          onSnapshot(next, error) {
+            return watch(['meta'], out => {
+              const r = out.meta[0];
+              next({ exists: !!r, data: () => (r ? r.data : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
+            }, error);
+          }
+        });
+      }
+    };
+  }
+
+  async function connect() {
+    const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    const got = await sb.auth.getSession();
+    const session = got.data && got.data.session ? got.data.session : await login(sb);
+    window.reventaSignOut = async () => { await sb.auth.signOut(); location.reload(); };
+    return makeAdapter(sb, session.user.id);
+  }
+
+  if (!window.claude) {
+    const dbPromise = configured ? connect() : Promise.resolve(null);
+    window.claude = { use: async name => (name === 'db' ? dbPromise : null) };
+  }
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#1b2028;--muted:#6b7280;--line:#e3e6eb;--brand:#2563eb;--brand-soft:#bfd3fb;--good:#059669;--good-soft:#d1fae5;--bad:#dc2626;--bad-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--radius:12px}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--text:#e6e8ec;--muted:#9aa3b2;--line:#2a3039;--brand:#60a5fa;--brand-soft:#1e3a6e;--good:#34d399;--good-soft:#0f3d2e;--bad:#f87171;--bad-soft:#4a1d1d;--warn:#fbbf24;--warn-soft:#4a3813}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.top{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line)}
+.top-in{max-width:1200px;margin:auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:18px;margin-right:auto}
+.nav{display:flex;gap:4px;overflow-x:auto;max-width:100%}
+.nav button{background:none;border:0;padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer;font:inherit;white-space:nowrap}
+.nav button.on{background:var(--brand-soft);color:var(--text);font-weight:600}
+main{max-width:1200px;margin:auto;padding:20px 16px 60px}
+h2{margin:0;font-size:22px} h3{margin:0 0 12px;font-size:16px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.kpi .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+.grid-eq{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.grid2,.grid-eq{grid-template-columns:1fr}}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:middle}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+td.r,th.r{text-align:right}
+tfoot td{font-weight:700;border-bottom:0}
+.sub{color:var(--muted);font-size:12px}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;margin-left:6px}
+.b-ok{background:var(--good-soft);color:var(--good)} .b-low{background:var(--warn-soft);color:var(--warn)} .b-out{background:var(--bad-soft);color:var(--bad)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+input[type=search]{min-width:240px}
+.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn:hover{filter:brightness(.96)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn-danger{color:var(--bad)}
+.btn-sm{padding:4px 9px;font-size:13px}
+.links{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.empty{text-align:center;color:var(--muted);padding:28px}
+.kv div{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.alert-item{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);gap:8px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);background:var(--card);color:var(--text);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+form.f{padding:20px;display:grid;gap:12px}
+form.f h3{font-size:18px;margin:0}
+form.f label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+form.f input,form.f select,form.f textarea{color:var(--text);font-size:15px;width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row2{grid-template-columns:1fr}}
+.hint{margin:0;font-size:13px;color:var(--muted)}
+.hint.err{color:var(--bad)}
+.preview{background:var(--bg);border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:13px;color:var(--muted)}
+.preview b{display:block;font-size:15px;color:var(--text)}
+@media(max-width:560px){.preview{grid-template-columns:1fr 1fr}}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:99;max-width:92vw}
+#toast.show{opacity:1} #toast.err{background:var(--bad)}
+svg{display:block} svg text{font-size:11px}
+.grid{stroke:var(--line)} .ax{fill:var(--muted)} .bar-rev{fill:var(--brand-soft)} .bar-pro{fill:var(--brand)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <div class="brand">📦 Reventa <span class="sub" id="sync"></span></div>
+  <nav class="nav" id="nav">
+    <button data-act="nav" data-id="resumen">Resumen</button>
+    <button data-act="nav" data-id="stock">Stock</button>
+    <button data-act="nav" data-id="ventas">Ventas</button>
+    <button data-act="nav" data-id="informes">Informes</button>
+    <button data-act="nav" data-id="ajustes">Ajustes</button>
+  </nav>
+</div></header>
+
+<main id="app"></main>
+
+<dialog id="dlg-product">
+  <form class="f" id="form-product">
+    <h3 id="prod-title">Nuevo producto</h3>
+    <label>Nombre *<input name="name" required maxlength="120"></label>
+    <div class="row2">
+      <label>SKU / referencia<input name="sku" maxlength="60"></label>
+      <label>Categoría<select name="category"></select></label>
+    </div>
+    <div class="row2">
+      <label>Coste de compra por unidad (€) *<input name="unitCost" type="number" step="0.01" min="0" required></label>
+      <label>Unidades compradas *<input name="qtyBought" type="number" step="1" min="1" required></label>
+    </div>
+    <div class="row2">
+      <label>Fecha de compra *<input name="purchaseDate" type="date" required></label>
+      <label>Dónde lo compraste<input name="source" maxlength="80" placeholder="Wallapop, mercadillo, tienda…"></label>
+    </div>
+    <label>Notas<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+    <p class="hint" id="prod-hint"></p>
+    <div class="acts">
+      <button type="button" class="btn" data-act="close">Cancelar</button>
+      <button type="button" class="btn btn-primary" data-act="save-product">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-sale">
+  <form class="f" id="form-sale">
+    <h3 id="sale-title">Registrar venta</h3>
+    <label>Producto *<select name="productId" required></select></label>
+    <p class="hint" id="sale-stock"></p>
+    <div class="row2">
+      <label>Fecha de venta *<input name="date" type="date" required></label>
+      <label>Canal *<select name="channel"></select></label>
+    </div>
+    <div class="row2">
+      <label>Unidades *<input name="qty" type="number" step="1" min="1" required></label>
+      <label>Precio de venta por unidad (€) *<input name="unitPrice" type="number" step="0.01" min="0" required></label>
+    </div>
+    <label>Comisiones + envío, total de la venta (€)<input name="fees" type="number" step="0.01" min="0" value="0"></label>
+    <label>Notas<input name="notes" maxlength="200" placeholder="Opcional"></label>
+    <div class="preview" id="sale-preview"></div>
+    <div class="acts">
+      <button type="button" class="btn" data-act="close">Cancelar</button>
+      <button type="button" class="btn btn-primary" data-act="save-sale">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm">
+  <div class="f">
+    <p id="confirm-msg" style="margin:0;font-size:15px"></p>
+    <div class="acts">
+      <button type="button" class="btn" data-act="confirm-cancel">Cancelar</button>
+      <button type="button" class="btn btn-primary" data-act="confirm-ok" id="confirm-ok">Aceptar</button>
+    </div>
+  </div>
+</dialog>
+
+<input type="file" id="file-import" accept="application/json,.json" hidden>
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+const KEY = 'reventa-stock-v1';
+const VIEWS = ['resumen', 'stock', 'ventas', 'informes', 'ajustes'];
+const CHANNELS = ['Wallapop', 'Vinted', 'eBay', 'Amazon', 'Tienda física', 'Web propia', 'Otro'];
+const CATEGORIES = ['Ropa', 'Calzado', 'Electrónica', 'Coleccionismo', 'Hogar', 'Juguetes', 'Otro'];
+const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+// ---------- helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const app = $('#app');
+const formProduct = $('#form-product');
+const formSale = $('#form-sale');
+const dlgProduct = $('#dlg-product');
+const dlgSale = $('#dlg-sale');
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const eur = n => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const numFmt = n => (Number(n) || 0).toLocaleString('es-ES', { maximumFractionDigits: 0 });
+const pctFmt = n => (isFinite(n) ? n : 0).toLocaleString('es-ES', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt2 = n => (Number(n) || 0).toFixed(2).replace('.', ',');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cls = n => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+const fld = (form, n) => form.querySelector('[name="' + n + '"]');
+const setVals = (form, obj) => Object.entries(obj).forEach(([k, v]) => { fld(form, k).value = v ?? ''; });
+const kpi = (l, v, c = '') => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`;
+function localISO(d = new Date()) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+const today = () => localISO();
+const currentMonth = () => today().slice(0, 7);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })); };
+const shortMonth = ym => MONTHS_ES[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
+
+function lastMonths(n) {
+  const out = [];
+  let [y, m] = currentMonth().split('-').map(Number);
+  for (let i = 0; i < n; i++) { out.unshift(`${y}-${String(m).padStart(2, '0')}`); if (--m === 0) { m = 12; y--; } }
+  return out;
+}
+
+let toastTimer;
+function toast(msg, type = '') {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+}
+
+// ---------- storage ----------
+function emptyState() { return { products: [], sales: [], settings: { lowStock: 2 } }; }
+function sanitize(s) {
+  return {
+    products: Array.isArray(s.products) ? s.products : [],
+    sales: Array.isArray(s.sales) ? s.sales : [],
+    settings: { lowStock: 2, ...(s.settings || {}) }
+  };
+}
+// Algunos entornos (vistas previas, iframes sandbox, modo privado estricto) bloquean localStorage.
+// En ese caso la app sigue funcionando en memoria y avisa de que hay que descargar copias.
+let storageOk = true;
+let startNotice = '';
+function loadState() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { storageOk = false; return emptyState(); }
+  if (!raw) return emptyState();
+  try { return sanitize(JSON.parse(raw)); }
+  catch (e) {
+    try { localStorage.setItem(KEY + '-backup-' + Date.now(), raw); } catch (_) {}
+    startNotice = 'Los datos guardados estaban dañados. Se han copiado en una clave de respaldo.';
+    return emptyState();
+  }
+}
+function saveLocalCache() {
+  if (!storageOk) return;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { toast('No se pudo guardar en este navegador: ' + e.message, 'err'); }
+}
+
+// ---------- sincronización entre dispositivos (capacidad "db" de Claude) ----------
+// Cada producto y cada venta es un documento (products/<id>, sales/<id>) y los ajustes van en app/meta.
+// Solo se escriben los cambios. Sin "db" la app funciona solo con la copia local de este navegador.
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
+  : (v && typeof v === 'object') ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}'
+  : JSON.stringify(v);
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const sigState = s => canon({ products: [...s.products].sort(byId), sales: [...s.sales].sort(byId), settings: s.settings });
+const timeNow = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+const SYNC = {
+  cloud: false, db: null, ready: false, timer: null,
+  pending: 0, remoteDirty: false,
+  seen: {}, definitive: {},
+  remote: { products: [], sales: [], meta: null },
+  synced: { products: new Map(), sales: new Map() }, // id -> JSON de lo confirmado en la nube
+  metaJson: null,
+  chain: Promise.resolve()
+};
+
+function setSync(text, kind = '') {
+  const el = document.getElementById('sync');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = kind === 'err' ? 'var(--bad)' : kind === 'ok' ? 'var(--good)' : '';
+}
+
+function computeOps() {
+  const ops = [];
+  for (const name of ['products', 'sales']) {
+    const want = new Map(state[name].map(r => [r.id, r]));
+    for (const [id, r] of want) {
+      const json = canon(r);
+      const prev = SYNC.synced[name].get(id);
+      if (prev !== json) ops.push({ name, id, data: r, json, prev });
+    }
+    for (const [id, prev] of SYNC.synced[name]) {
+      if (!want.has(id)) ops.push({ name, id, del: true, prev });
+    }
+  }
+  const meta = { initialized: true, lowStock: state.settings.lowStock };
+  const mj = canon(meta);
+  if (mj !== SYNC.metaJson) ops.push({ meta: true, data: meta, json: mj, prev: SYNC.metaJson });
+  return ops;
+}
+
+function rollback(op) {
+  if (op.meta) { SYNC.metaJson = op.prev; return; }
+  if (op.prev === undefined) SYNC.synced[op.name].delete(op.id);
+  else SYNC.synced[op.name].set(op.id, op.prev);
+}
+
+function runOp(op) {
+  const ref = op.meta ? SYNC.db.doc('app/meta') : SYNC.db.collection(op.name).doc(op.id);
+  return op.del ? ref.delete() : ref.set(op.data);
+}
+
+function queueOps(ops) {
+  for (const op of ops) {
+    if (op.meta) SYNC.metaJson = op.json;
+    else if (op.del) SYNC.synced[op.name].delete(op.id);
+    else SYNC.synced[op.name].set(op.id, op.json);
+    SYNC.pending++;
+    SYNC.chain = SYNC.chain
+      .then(() => runOp(op))
+      .then(() => {
+        SYNC.pending--;
+        if (SYNC.pending === 0) setSync('Sincronizado · ' + timeNow(), 'ok');
+      }, err => {
+        SYNC.pending--;
+        rollback(op);
+        setSync('Error al guardar en la nube', 'err');
+        toast('No se pudo guardar en la nube: ' + ((err && err.code) || (err && err.message) || 'error'), 'err');
+      })
+      .then(() => {
+        if (SYNC.pending === 0 && SYNC.remoteDirty) { SYNC.remoteDirty = false; maybeApply(); }
+      });
+  }
+  if (ops.length && SYNC.pending > 0) setSync('Guardando…');
+}
+
+function saveState() {
+  saveLocalCache();
+  if (!SYNC.cloud || !SYNC.ready) return;
+  queueOps(computeOps());
+}
+
+function applyRemote() {
+  const { products, sales, meta } = SYNC.remote;
+  const hasRemote = products.length > 0 || sales.length > 0 || !!(meta && meta.initialized);
+  if (!hasRemote) {
+    // Base de datos vacía (primera vez): sube lo que haya en este dispositivo.
+    if (SYNC.ready) saveState();
+    return;
+  }
+  const next = sanitize({
+    products, sales,
+    settings: { lowStock: meta && typeof meta.lowStock === 'number' ? meta.lowStock : state.settings.lowStock }
+  });
+  SYNC.synced.products = new Map(products.map(r => [r.id, canon(r)]));
+  SYNC.synced.sales = new Map(sales.map(r => [r.id, canon(r)]));
+  SYNC.metaJson = meta ? canon(meta) : null;
+  if (sigState(next) !== sigState(state)) {
+    state = next;
+    saveLocalCache();
+    render();
+  }
+  if (SYNC.pending === 0) setSync('Sincronizado · ' + timeNow(), 'ok');
+}
+
+function maybeApply() {
+  if (!(SYNC.seen.products && SYNC.seen.sales && SYNC.seen.meta)) return;
+  if (SYNC.pending > 0) { SYNC.remoteDirty = true; return; }
+  if (!SYNC.ready && SYNC.definitive.products && SYNC.definitive.sales && SYNC.definitive.meta) {
+    SYNC.ready = true;
+    clearTimeout(SYNC.timer);
+  }
+  applyRemote();
+}
+
+function startCloud(ns) {
+  SYNC.db = ns;
+  SYNC.cloud = true;
+  setSync('Conectando…');
+  SYNC.timer = setTimeout(() => {
+    if (!SYNC.ready) setSync('Sin respuesta del servidor · usando la copia de este dispositivo', 'err');
+  }, 10000);
+  const listen = (key, ref, load) => ref.onSnapshot(snap => {
+    load(snap);
+    SYNC.seen[key] = true;
+    if (!snap.metadata.fromCache) SYNC.definitive[key] = true;
+    maybeApply();
+  }, err => setSync('Error de conexión: ' + ((err && err.code) || 'desconocido'), 'err'));
+  const docsOf = snap => snap.docs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }));
+  listen('products', ns.collection('products'), snap => { SYNC.remote.products = docsOf(snap); });
+  listen('sales', ns.collection('sales'), snap => { SYNC.remote.sales = docsOf(snap); });
+  listen('meta', ns.doc('app/meta'), snap => { SYNC.remote.meta = snap.exists ? snap.data() : null; });
+}
+let state = loadState();
+
+// ---------- domain ----------
+const productById = id => state.products.find(p => p.id === id);
+const soldQty = pid => state.sales.reduce((a, s) => (s.productId === pid ? a + s.qty : a), 0);
+const stockOf = p => p.qtyBought - soldQty(p.id);
+const purchaseCost = p => p.qtyBought * p.unitCost;
+function availableFor(pid, saleId) {
+  const p = productById(pid);
+  if (!p) return 0;
+  let a = stockOf(p);
+  const s = saleId ? state.sales.find(x => x.id === saleId) : null;
+  if (s && s.productId === pid) a += s.qty;
+  return a;
+}
+function fin(s) {
+  const revenue = s.qty * s.unitPrice, cost = s.qty * s.unitCost, fees = Number(s.fees) || 0;
+  return { revenue, cost, fees, profit: revenue - cost - fees };
+}
+function sumSales(list) {
+  const t = { revenue: 0, cost: 0, fees: 0, profit: 0, units: 0, count: 0 };
+  for (const s of list) {
+    const f = fin(s);
+    t.revenue += f.revenue; t.cost += f.cost; t.fees += f.fees; t.profit += f.profit;
+    t.units += s.qty; t.count++;
+  }
+  t.margin = t.revenue ? t.profit / t.revenue : 0;
+  return t;
+}
+function topProducts(list) {
+  const map = new Map();
+  for (const s of list) {
+    const f = fin(s);
+    const e = map.get(s.productId) || { id: s.productId, units: 0, revenue: 0, profit: 0 };
+    e.units += s.qty; e.revenue += f.revenue; e.profit += f.profit;
+    map.set(s.productId, e);
+  }
+  return [...map.values()]
+    .map(e => ({ ...e, name: productById(e.id)?.name || 'Producto eliminado' }))
+    .sort((a, b) => b.profit - a.profit);
+}
+function monthsAvailable() { // newest first
+  const dates = [...state.products.map(p => p.purchaseDate), ...state.sales.map(s => s.date)].filter(Boolean).sort();
+  const cur = currentMonth();
+  const first = dates.length ? dates[0].slice(0, 7) : cur;
+  const out = [];
+  let [y, m] = cur.split('-').map(Number);
+  const [fy, fm] = first.split('-').map(Number);
+  while (y > fy || (y === fy && m >= fm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    if (--m === 0) { m = 12; y--; }
+  }
+  if (!out.length) out.push(cur);
+  return out;
+}
+const inPeriod = date => ui.period === 'all' || date.slice(0, 7) === ui.period;
+const periodLabel = () => (ui.period === 'all' ? 'Histórico completo' : monthLabel(ui.period));
+const stockBadge = st => st <= 0 ? '<span class="badge b-out">Agotado</span>'
+  : st <= state.settings.lowStock ? '<span class="badge b-low">Bajo</span>' : '';
+
+// ---------- UI state ----------
+const initial = location.hash.slice(1);
+const ui = {
+  view: VIEWS.includes(initial) ? initial : 'resumen',
+  period: currentMonth(),
+  qStock: '', catStock: '', qSales: '', chanSales: ''
+};
+let editingProductId = null;
+let editingSaleId = null;
+
+function periodSelect() {
+  const months = monthsAvailable();
+  const cur = months.includes(ui.period) || ui.period === 'all' ? ui.period : months[0];
+  ui.period = cur;
+  return `<select data-bind="period" aria-label="Periodo">
+    ${opt('all', 'Todo el histórico', cur)}
+    ${months.map(m => opt(m, monthLabel(m), cur)).join('')}
+  </select>`;
+}
+
+function stockColumnBadge(p) { return stockBadge(stockOf(p)); }
+
+// ---------- chart ----------
+function barChart(rows) {
+  const W = 640, H = 230, L = 58, R = 8, T = 10, B = 28;
+  const vals = rows.flatMap(r => r.values.map(x => x.v));
+  const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
+  const span = (max - min) || 1;
+  const Y = v => T + (max - v) / span * (H - T - B);
+  const zero = Y(0);
+  const slot = (W - L - R) / rows.length;
+  const bw = Math.max(5, Math.min(18, slot * 0.32));
+  let g = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = min + span * i / 4, y = Y(v);
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+    g += `<text class="ax" x="${L - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${numFmt(v)} €</text>`;
+  }
+  rows.forEach((r, i) => {
+    const cx = L + slot * i + slot / 2;
+    r.values.forEach((x, j) => {
+      const bx = cx + (j - (r.values.length - 1) / 2) * (bw + 2) - bw / 2;
+      const y1 = Math.min(Y(x.v), zero), h = Math.max(1, Math.abs(Y(x.v) - zero));
+      g += `<rect class="${x.cls}" x="${bx.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${r.label} · ${x.name}: ${eur(x.v)}</title></rect>`;
+    });
+    g += `<text class="ax" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${r.label}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gráfico de ingresos y beneficio">${g}</svg>`;
+}
+
+// ---------- views ----------
+function renderDashboard() {
+  const sales = state.sales.filter(s => inPeriod(s.date));
+  const t = sumSales(sales);
+  const invested = state.products.reduce((a, p) => a + purchaseCost(p), 0);
+  const stockUnits = state.products.reduce((a, p) => a + stockOf(p), 0);
+  const stockValue = state.products.reduce((a, p) => a + stockOf(p) * p.unitCost, 0);
+  const allProfit = sumSales(state.sales).profit;
+  const low = state.products.filter(p => stockOf(p) <= state.settings.lowStock).sort((a, b) => stockOf(a) - stockOf(b));
+  const rows = lastMonths(12).map(m => {
+    const ms = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    return { label: shortMonth(m), values: [
+      { v: ms.revenue, cls: 'bar-rev', name: 'Ingresos' },
+      { v: ms.profit, cls: 'bar-pro', name: 'Beneficio' }
+    ] };
+  });
+  const top = topProducts(sales).slice(0, 5);
+
+  app.innerHTML = `
+    <div class="head"><div><h2>Resumen</h2><div class="sub">${esc(periodLabel())}</div></div>${periodSelect()}</div>
+    ${!state.products.length ? '<div class="card">👋 Empieza añadiendo tus productos en <b>Stock</b>, o carga unos datos de ejemplo desde <b>Ajustes</b>.</div>' : ''}
+    <div class="kpis">
+      ${kpi('Ingresos', eur(t.revenue))}
+      ${kpi('Beneficio neto', eur(t.profit), cls(t.profit))}
+      ${kpi('Margen', pctFmt(t.margin), cls(t.margin))}
+      ${kpi('Ventas', numFmt(t.count))}
+      ${kpi('Uds vendidas', numFmt(t.units))}
+      ${kpi('Coste vendido', eur(t.cost))}
+      ${kpi('Envío / comisiones', eur(t.fees))}
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Ingresos y beneficio · últimos 12 meses</h3>
+        <div class="legend"><span><i class="bar-rev"></i>Ingresos</span><span><i class="bar-pro"></i>Beneficio</span></div>
+        ${barChart(rows)}
+      </div>
+      <div class="card"><h3>Stock e inversión (ahora)</h3>
+        <div class="kv">
+          <div><span>Inversión total en compras</span><b>${eur(invested)}</b></div>
+          <div><span>Valor del stock (a coste)</span><b>${eur(stockValue)}</b></div>
+          <div><span>Unidades en stock</span><b>${numFmt(stockUnits)}</b></div>
+          <div><span>Beneficio histórico total</span><b class="${cls(allProfit)}">${eur(allProfit)}</b></div>
+        </div>
+        <h3 style="margin-top:16px">Stock bajo o agotado</h3>
+        ${low.length
+          ? low.slice(0, 8).map(p => `<div class="alert-item"><span>${esc(p.name)}</span><span>${stockOf(p)} uds ${stockColumnBadge(p)}</span></div>`).join('')
+          : '<div class="sub">Todo el stock está por encima del umbral.</div>'}
+      </div>
+    </div>
+    <div class="card"><h3>Top productos · ${esc(periodLabel())}</h3>
+      ${top.length ? `<div class="tw"><table>
+        <thead><tr><th>Producto</th><th class="r">Uds</th><th class="r">Ingreso</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
+        <tbody>${top.map(e => `<tr><td>${esc(e.name)}</td><td class="r">${e.units}</td><td class="r">${eur(e.revenue)}</td><td class="r ${cls(e.profit)}"><b>${eur(e.profit)}</b></td><td class="r">${pctFmt(e.revenue ? e.profit / e.revenue : 0)}</td></tr>`).join('')}</tbody>
+      </table></div>` : '<div class="empty">Sin ventas en este periodo.</div>'}
+    </div>`;
+}
+
+function renderStock() {
+  app.innerHTML = `
+    <div class="head"><h2>Stock</h2><button class="btn btn-primary" data-act="new-product">+ Nuevo producto</button></div>
+    <div class="toolbar">
+      <input type="search" placeholder="Buscar por nombre o SKU…" value="${esc(ui.qStock)}" data-bind="qStock" data-partial="stock" aria-label="Buscar en stock">
+      <select data-bind="catStock" data-partial="stock" aria-label="Categoría">
+        <option value="">Todas las categorías</option>
+        ${CATEGORIES.map(c => opt(c, c, ui.catStock)).join('')}
+      </select>
+    </div>
+    <div class="card" style="padding:0"><div id="stock-table" class="tw"></div></div>`;
+  renderStockTable();
+}
+
+function renderStockTable() {
+  const q = ui.qStock.trim().toLowerCase();
+  const list = state.products
+    .filter(p => (!ui.catStock || p.category === ui.catStock) && (!q || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(q)))
+    .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''));
+  const el = $('#stock-table');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">${state.products.length ? 'Ningún producto coincide con el filtro.' : 'Aún no tienes productos. Pulsa “+ Nuevo producto”.'}</div>`;
+    return;
+  }
+  const body = list.map(p => {
+    const sold = soldQty(p.id), st = stockOf(p);
+    return `<tr>
+      <td><b>${esc(p.name)}</b><div class="sub">${esc(p.sku || '')}${p.sku && p.source ? ' · ' : ''}${esc(p.source || '')}</div></td>
+      <td>${esc(p.category || '—')}</td>
+      <td>${esc(p.purchaseDate)}</td>
+      <td class="r">${eur(p.unitCost)}</td>
+      <td class="r">${p.qtyBought}</td>
+      <td class="r">${sold}</td>
+      <td class="r"><b>${st}</b>${stockBadge(st)}</td>
+      <td class="r">${eur(st * p.unitCost)}</td>
+      <td class="r"><div class="links">
+        <button class="btn btn-sm" data-act="sell-from" data-id="${p.id}" ${st <= 0 ? 'disabled' : ''}>Vender</button>
+        <button class="btn btn-sm" data-act="edit-product" data-id="${p.id}">Editar</button>
+        <button class="btn btn-sm btn-danger" data-act="del-product" data-id="${p.id}">Borrar</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+  const totUnits = list.reduce((a, p) => a + stockOf(p), 0);
+  const totValue = list.reduce((a, p) => a + stockOf(p) * p.unitCost, 0);
+  el.innerHTML = `<table>
+    <thead><tr><th>Producto</th><th>Categoría</th><th>Compra</th><th class="r">Coste/ud</th><th class="r">Compradas</th><th class="r">Vendidas</th><th class="r">Stock</th><th class="r">Valor stock</th><th></th></tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr><td colspan="6">Total en stock</td><td class="r">${totUnits}</td><td class="r">${eur(totValue)}</td><td></td></tr></tfoot>
+  </table>`;
+}
+
+function renderSales() {
+  app.innerHTML = `
+    <div class="head"><div><h2>Ventas</h2><div class="sub">${esc(periodLabel())}</div></div>
+      <div class="links">${periodSelect()}<button class="btn btn-primary" data-act="new-sale">+ Registrar venta</button></div>
+    </div>
+    <div class="toolbar">
+      <input type="search" placeholder="Buscar producto…" value="${esc(ui.qSales)}" data-bind="qSales" data-partial="sales" aria-label="Buscar ventas">
+      <select data-bind="chanSales" data-partial="sales" aria-label="Canal">
+        <option value="">Todos los canales</option>
+        ${CHANNELS.map(c => opt(c, c, ui.chanSales)).join('')}
+      </select>
+    </div>
+    <div class="card" style="padding:0"><div id="sales-table" class="tw"></div></div>`;
+  renderSalesTable();
+}
+
+function renderSalesTable() {
+  const q = ui.qSales.trim().toLowerCase();
+  const list = state.sales
+    .filter(s => inPeriod(s.date) && (!ui.chanSales || s.channel === ui.chanSales)
+      && (!q || (productById(s.productId)?.name || '').toLowerCase().includes(q)))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  const el = $('#sales-table');
+  if (!list.length) {
+    const canSell = state.products.some(p => stockOf(p) > 0);
+    el.innerHTML = `<div class="empty">No hay ventas en este filtro. ${canSell ? 'Pulsa “+ Registrar venta”.' : 'Primero necesitas productos con stock.'}</div>`;
+    return;
+  }
+  const body = list.map(s => {
+    const f = fin(s), p = productById(s.productId);
+    return `<tr>
+      <td>${esc(s.date)}</td>
+      <td><b>${esc(p ? p.name : 'Producto eliminado')}</b>${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td>
+      <td>${esc(s.channel)}</td>
+      <td class="r">${s.qty}</td>
+      <td class="r">${eur(s.unitPrice)}</td>
+      <td class="r">${eur(f.revenue)}</td>
+      <td class="r">${eur(f.cost)}</td>
+      <td class="r">${eur(f.fees)}</td>
+      <td class="r ${cls(f.profit)}"><b>${eur(f.profit)}</b></td>
+      <td class="r"><div class="links">
+        <button class="btn btn-sm" data-act="edit-sale" data-id="${s.id}">Editar</button>
+        <button class="btn btn-sm btn-danger" data-act="del-sale" data-id="${s.id}">Borrar</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+  const t = sumSales(list);
+  el.innerHTML = `<table>
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Canal</th><th class="r">Uds</th><th class="r">Precio/ud</th><th class="r">Ingreso</th><th class="r">Coste</th><th class="r">Gastos</th><th class="r">Beneficio</th><th></th></tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr><td colspan="3">Total (${t.count} ventas)</td><td class="r">${t.units}</td><td></td><td class="r">${eur(t.revenue)}</td><td class="r">${eur(t.cost)}</td><td class="r">${eur(t.fees)}</td><td class="r ${cls(t.profit)}">${eur(t.profit)}</td><td></td></tr></tfoot>
+  </table>`;
+}
+
+function groupTable(title, labelHead, keyOf) {
+  const ss = state.sales.filter(s => inPeriod(s.date));
+  const map = {};
+  for (const s of ss) { const k = keyOf(s) || '—'; (map[k] ||= []).push(s); }
+  const lines = Object.entries(map).map(([k, list]) => ({ k, t: sumSales(list) })).sort((a, b) => b.t.profit - a.t.profit);
+  const inner = !lines.length
+    ? '<div class="empty">Sin ventas en este periodo.</div>'
+    : `<div class="tw"><table>
+        <thead><tr><th>${labelHead}</th><th class="r">Ventas</th><th class="r">Uds</th><th class="r">Ingreso</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
+        <tbody>${lines.map(l => `<tr><td>${esc(l.k)}</td><td class="r">${l.t.count}</td><td class="r">${l.t.units}</td><td class="r">${eur(l.t.revenue)}</td><td class="r ${cls(l.t.profit)}"><b>${eur(l.t.profit)}</b></td><td class="r">${pctFmt(l.t.margin)}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+  return `<div class="card"><h3>${title}</h3>${inner}</div>`;
+}
+
+function renderReports() {
+  const months = monthsAvailable();
+  const rows = months.map(m => {
+    const t = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    const inv = state.products.filter(p => p.purchaseDate.startsWith(m)).reduce((a, p) => a + purchaseCost(p), 0);
+    return { m, t, inv };
+  });
+  const tot = rows.reduce((a, r) => {
+    a.inv += r.inv; a.revenue += r.t.revenue; a.cost += r.t.cost; a.fees += r.t.fees;
+    a.profit += r.t.profit; a.units += r.t.units; a.count += r.t.count;
+    return a;
+  }, { inv: 0, revenue: 0, cost: 0, fees: 0, profit: 0, units: 0, count: 0 });
+  app.innerHTML = `
+    <div class="head"><h2>Informes</h2><button class="btn" data-act="csv-monthly">Exportar resumen mensual (CSV)</button></div>
+    <div class="card" style="padding:0"><div class="tw"><table>
+      <thead><tr><th>Mes</th><th class="r">Compras</th><th class="r">Ventas</th><th class="r">Uds</th><th class="r">Ingresos</th><th class="r">Coste</th><th class="r">Gastos</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td><b>${monthLabel(r.m)}</b></td>
+        <td class="r">${eur(r.inv)}</td>
+        <td class="r">${r.t.count}</td>
+        <td class="r">${r.t.units}</td>
+        <td class="r">${eur(r.t.revenue)}</td>
+        <td class="r">${eur(r.t.cost)}</td>
+        <td class="r">${eur(r.t.fees)}</td>
+        <td class="r ${cls(r.t.profit)}"><b>${eur(r.t.profit)}</b></td>
+        <td class="r">${pctFmt(r.t.margin)}</td>
+      </tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="r">${eur(tot.inv)}</td><td class="r">${tot.count}</td><td class="r">${tot.units}</td><td class="r">${eur(tot.revenue)}</td><td class="r">${eur(tot.cost)}</td><td class="r">${eur(tot.fees)}</td><td class="r ${cls(tot.profit)}">${eur(tot.profit)}</td><td class="r">${pctFmt(tot.revenue ? tot.profit / tot.revenue : 0)}</td></tr></tfoot>
+    </table></div></div>
+    <div class="head" style="margin-top:8px"><h3 style="margin:0">Desglose · ${esc(periodLabel())}</h3>${periodSelect()}</div>
+    <div class="grid-eq">
+      ${groupTable('Por canal', 'Canal', s => s.channel)}
+      ${groupTable('Por categoría', 'Categoría', s => productById(s.productId)?.category)}
+    </div>`;
+}
+
+function renderSettings() {
+  app.innerHTML = `
+    <div class="head"><h2>Ajustes y datos</h2></div>
+    <div class="card">
+      <h3>Alertas de stock</h3>
+      <div class="toolbar">
+        <label>Avisar cuando queden ≤ <input id="low" type="number" min="0" step="1" value="${state.settings.lowStock}" style="width:90px"> uds</label>
+        <button class="btn btn-primary" data-act="save-low">Guardar</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Copia de seguridad</h3>
+      <p class="hint">Tus datos se guardan en este navegador. Descarga una copia de vez en cuando, sobre todo antes de cambiar de dispositivo o borrar la caché del navegador.</p>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="btn btn-primary" data-act="export-json">Descargar copia (.json)</button>
+        <button class="btn" data-act="import-json">Restaurar copia…</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Exportar a Excel (CSV)</h3>
+      <div class="toolbar">
+        <button class="btn" data-act="csv-sales">Ventas</button>
+        <button class="btn" data-act="csv-stock">Stock</button>
+        <button class="btn" data-act="csv-monthly">Resumen mensual</button>
+      </div>
+      <p class="hint">Los CSV usan punto y coma (;) y coma decimal, listos para abrir en Excel en español.</p>
+    </div>
+    <div class="card">
+      <h3>Datos de ejemplo</h3>
+      <p class="hint">Carga 3 productos y varias ventas para probar la app. Reemplaza los datos actuales.</p>
+      <div class="toolbar" style="margin-top:10px"><button class="btn" data-act="demo">Cargar datos de ejemplo</button></div>
+    </div>
+    ${window.reventaSignOut ? '<div class="card"><h3>Cuenta</h3><button class="btn" data-act="logout">Cerrar sesión en este dispositivo</button></div>' : ''}
+    <div class="card">
+      <h3>Zona peligrosa</h3>
+      <button class="btn btn-danger" data-act="reset">Borrar todos los datos</button>
+    </div>`;
+}
+
+// Confirmación propia (window.confirm se bloquea en iframes sandbox)
+const dlgConfirm = $('#dlg-confirm');
+let confirmDone = null; // resolver de la confirmación abierta
+function settleConfirm(ok) {
+  const done = confirmDone;
+  confirmDone = null;
+  if (dlgConfirm.open) dlgConfirm.close();
+  if (done) done(ok);
+}
+function askConfirm(msg, okText = 'Aceptar') {
+  $('#confirm-msg').textContent = msg;
+  $('#confirm-ok').textContent = okText;
+  return new Promise(resolve => {
+    confirmDone = resolve;
+    dlgConfirm.showModal();
+  });
+}
+// Escape o clic fuera del diálogo: cuenta como cancelar
+// (si el diálogo ya se ha vuelto a abrir, este evento es de la confirmación anterior y se ignora)
+dlgConfirm.addEventListener('close', () => { if (!dlgConfirm.open) settleConfirm(false); });
+
+const views = { resumen: renderDashboard, stock: renderStock, ventas: renderSales, informes: renderReports, ajustes: renderSettings };
+const partials = { stock: renderStockTable, sales: renderSalesTable };
+
+function render() {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === ui.view));
+  views[ui.view]();
+}
+function commit(msg) {
+  saveState();
+  if (msg) toast(msg);
+  render();
+}
+function go(view) {
+  ui.view = view;
+  try { history.replaceState(null, '', '#' + view); } catch (e) { /* entorno sin historial */ }
+  render();
+}
+
+// ---------- product modal ----------
+function openProduct(id) {
+  const p = id ? productById(id) : null;
+  editingProductId = p ? p.id : null;
+  formProduct.reset();
+  $('#prod-title').textContent = p ? 'Editar producto' : 'Nuevo producto';
+  fld(formProduct, 'category').innerHTML = CATEGORIES.map(c => opt(c, c, p?.category)).join('');
+  setVals(formProduct, {
+    name: p?.name, sku: p?.sku, category: p?.category, unitCost: p?.unitCost,
+    qtyBought: p?.qtyBought, purchaseDate: p?.purchaseDate || today(), source: p?.source, notes: p?.notes
+  });
+  const sold = p ? soldQty(p.id) : 0;
+  fld(formProduct, 'qtyBought').min = Math.max(1, sold);
+  $('#prod-hint').textContent = sold ? `Ya has vendido ${sold} uds de este producto: no puedes bajar de esa cantidad comprada.` : '';
+  $('#prod-hint').className = 'hint';
+  dlgProduct.showModal();
+}
+
+function saveProduct() {
+  if (!formProduct.reportValidity()) return;
+  const v = {
+    name: fld(formProduct, 'name').value.trim(),
+    sku: fld(formProduct, 'sku').value.trim(),
+    category: fld(formProduct, 'category').value,
+    unitCost: Number(fld(formProduct, 'unitCost').value),
+    qtyBought: parseInt(fld(formProduct, 'qtyBought').value, 10),
+    purchaseDate: fld(formProduct, 'purchaseDate').value,
+    source: fld(formProduct, 'source').value.trim(),
+    notes: fld(formProduct, 'notes').value.trim()
+  };
+  if (!(v.unitCost >= 0) || !(v.qtyBought >= 1)) return toast('Revisa precio y unidades', 'err');
+  if (editingProductId) {
+    const p = productById(editingProductId);
+    const sold = soldQty(p.id);
+    if (v.qtyBought < sold) return toast(`No puedes bajar de ${sold} uds (ya vendidas)`, 'err');
+    Object.assign(p, v);
+    dlgProduct.close();
+    commit('Producto actualizado');
+  } else {
+    state.products.push({ id: uid(), ...v, createdAt: Date.now() });
+    dlgProduct.close();
+    commit('Producto añadido');
+  }
+}
+formProduct.addEventListener('submit', e => { e.preventDefault(); saveProduct(); });
+
+// ---------- sale modal ----------
+function updateSalePreview() {
+  const f = formSale;
+  const p = productById(fld(f, 'productId').value);
+  const qty = parseInt(fld(f, 'qty').value, 10) || 0;
+  const price = Number(fld(f, 'unitPrice').value) || 0;
+  const fees = Number(fld(f, 'fees').value) || 0;
+  const hint = $('#sale-stock'), prev = $('#sale-preview');
+  if (!p) {
+    hint.textContent = 'Elige un producto para ver su stock disponible.';
+    hint.className = 'hint';
+    prev.innerHTML = '';
+    return;
+  }
+  const avail = availableFor(p.id, editingSaleId);
+  fld(f, 'qty').max = avail;
+  const over = qty > avail;
+  hint.textContent = `Stock disponible: ${avail} uds · coste ${eur(p.unitCost)}/ud` + (over ? ' · no hay suficientes unidades' : '');
+  hint.className = 'hint' + (over ? ' err' : '');
+  const editSale = editingSaleId ? state.sales.find(x => x.id === editingSaleId) : null;
+  const ucost = editSale && editSale.productId === p.id ? editSale.unitCost : p.unitCost;
+  const revenue = qty * price, cost = qty * ucost, profit = revenue - cost - fees;
+  prev.innerHTML = `<div>Ingreso<b>${eur(revenue)}</b></div><div>Coste<b>${eur(cost)}</b></div><div>Gastos<b>${eur(fees)}</b></div><div>Beneficio<b class="${cls(profit)}">${eur(profit)}</b></div>`;
+}
+
+function openSale(sale, presetId) {
+  editingSaleId = sale ? sale.id : null;
+  formSale.reset();
+  $('#sale-title').textContent = sale ? 'Editar venta' : 'Registrar venta';
+  const list = state.products.filter(p => stockOf(p) > 0 || (sale && p.id === sale.productId));
+  if (!list.length) return toast('No hay stock disponible. Añade o reabastece productos.', 'err');
+  const selected = sale?.productId || presetId || '';
+  fld(formSale, 'productId').innerHTML = '<option value="">Elige producto…</option>' + list.map(p =>
+    opt(p.id, `${p.name}${p.sku ? ' · ' + p.sku : ''} (stock ${availableFor(p.id, editingSaleId)})`, selected)).join('');
+  fld(formSale, 'channel').innerHTML = CHANNELS.map(c => opt(c, c, sale ? sale.channel : CHANNELS[0])).join('');
+  setVals(formSale, {
+    productId: selected,
+    date: sale?.date || today(),
+    qty: sale ? sale.qty : 1,
+    unitPrice: sale ? sale.unitPrice : '',
+    fees: sale ? sale.fees : 0,
+    notes: sale?.notes || ''
+  });
+  dlgSale.showModal();
+  updateSalePreview();
+}
+
+formSale.addEventListener('input', updateSalePreview);
+
+function saveSale() {
+  if (!formSale.reportValidity()) return;
+  const pid = fld(formSale, 'productId').value;
+  const p = productById(pid);
+  if (!p) return toast('Elige un producto', 'err');
+  const qty = parseInt(fld(formSale, 'qty').value, 10);
+  const unitPrice = Number(fld(formSale, 'unitPrice').value);
+  const fees = Number(fld(formSale, 'fees').value) || 0;
+  if (!(qty >= 1) || !(unitPrice >= 0) || fees < 0) return toast('Revisa los valores', 'err');
+  const avail = availableFor(pid, editingSaleId);
+  if (qty > avail) return toast(`Solo hay ${avail} uds disponibles`, 'err');
+  const old = editingSaleId ? state.sales.find(s => s.id === editingSaleId) : null;
+  const unitCost = old && old.productId === pid ? old.unitCost : p.unitCost;
+  const data = {
+    productId: pid,
+    date: fld(formSale, 'date').value,
+    qty, unitPrice, fees,
+    channel: fld(formSale, 'channel').value,
+    notes: fld(formSale, 'notes').value.trim(),
+    unitCost
+  };
+  if (old) Object.assign(old, data);
+  else state.sales.push({ id: uid(), ...data, createdAt: Date.now() });
+  dlgSale.close();
+  commit(old ? 'Venta actualizada' : 'Venta registrada');
+}
+formSale.addEventListener('submit', e => { e.preventDefault(); saveSale(); });
+
+// close buttons inside dialogs
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => {
+  if (e.target === d) d.close(); // click on backdrop
+}));
+
+// ---------- export / import ----------
+function toCSV(head, rows) {
+  const q = v => { const s = String(v ?? ''); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return '﻿' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n');
+}
+// Dentro del visor de Claude las descargas van por la capacidad "downloads" (el visor pide confirmación).
+// Fuera del visor (página abierta directamente) se usa el enlace de descarga normal.
+async function download(name, text, type = 'text/csv;charset=utf-8') {
+  let dl = null;
+  try { dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+  if (dl) {
+    try {
+      await dl.save({ filename: name, data: text });
+      toast('Archivo guardado: ' + name);
+    } catch (e) {
+      if (e && e.code === 'declined') toast('Descarga cancelada');
+      else toast('No se pudo descargar el archivo' + (e && e.code ? ' (' + e.code + ')' : ''), 'err');
+    }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function exportSalesCSV() {
+  const rows = [...state.sales].sort((a, b) => a.date.localeCompare(b.date)).map(s => {
+    const f = fin(s), p = productById(s.productId);
+    return [s.date, p?.name || '', p?.sku || '', s.channel, s.qty, fmt2(s.unitPrice), fmt2(s.unitCost), fmt2(f.revenue), fmt2(f.cost), fmt2(f.fees), fmt2(f.profit), s.notes || ''];
+  });
+  download(`ventas-${today()}.csv`, toCSV(['Fecha', 'Producto', 'SKU', 'Canal', 'Uds', 'Precio/ud', 'Coste/ud', 'Ingreso', 'Coste', 'Gastos', 'Beneficio', 'Notas'], rows));
+}
+function exportStockCSV() {
+  const rows = state.products.map(p => [p.purchaseDate, p.name, p.sku || '', p.category || '', p.source || '', fmt2(p.unitCost), p.qtyBought, soldQty(p.id), stockOf(p), fmt2(stockOf(p) * p.unitCost)]);
+  download(`stock-${today()}.csv`, toCSV(['Compra', 'Producto', 'SKU', 'Categoría', 'Origen', 'Coste/ud', 'Compradas', 'Vendidas', 'Stock', 'Valor stock'], rows));
+}
+function exportMonthlyCSV() {
+  const rows = [...monthsAvailable()].reverse().map(m => {
+    const t = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    const inv = state.products.filter(p => p.purchaseDate.startsWith(m)).reduce((a, p) => a + purchaseCost(p), 0);
+    return [m, fmt2(inv), t.count, t.units, fmt2(t.revenue), fmt2(t.cost), fmt2(t.fees), fmt2(t.profit), (t.margin * 100).toFixed(1).replace('.', ',') + '%'];
+  });
+  download(`resumen-mensual-${today()}.csv`, toCSV(['Mes', 'Compras', 'Ventas', 'Uds', 'Ingresos', 'Coste', 'Gastos', 'Beneficio', 'Margen'], rows));
+}
+
+function loadDemo() {
+  const now = new Date();
+  const d = (off, day) => localISO(new Date(now.getFullYear(), now.getMonth() + off, day));
+  const p1 = { id: uid(), name: 'Zapatillas Nike Air Max 90 T42', sku: 'NK-AM90-42', category: 'Calzado', unitCost: 65, qtyBought: 3, purchaseDate: d(-3, 5), source: 'Mercadillo', notes: '', createdAt: Date.now() };
+  const p2 = { id: uid(), name: 'Chaqueta vintage Levi\'s talla M', sku: '', category: 'Ropa', unitCost: 12, qtyBought: 5, purchaseDate: d(-2, 10), source: 'Vinted', notes: '', createdAt: Date.now() };
+  const p3 = { id: uid(), name: 'Auriculares Sony WH-1000XM4', sku: 'SONY-XM4', category: 'Electrónica', unitCost: 110, qtyBought: 2, purchaseDate: d(-1, 3), source: 'Wallapop', notes: '', createdAt: Date.now() };
+  const sale = (p, off, day, qty, unitPrice, fees, channel) => ({ id: uid(), productId: p.id, date: d(off, day), qty, unitPrice, fees, channel, notes: '', unitCost: p.unitCost, createdAt: Date.now() });
+  state = sanitize({
+    products: [p1, p2, p3],
+    sales: [
+      sale(p1, -3, 20, 1, 120, 9, 'Wallapop'),
+      sale(p1, -2, 14, 1, 110, 8, 'Vinted'),
+      sale(p2, -2, 25, 2, 25, 3, 'Vinted'),
+      sale(p2, -1, 12, 1, 30, 0, 'Wallapop'),
+      sale(p3, 0, 1, 1, 180, 15, 'Amazon')
+    ],
+    settings: { lowStock: 2 }
+  });
+}
+
+// ---------- actions (event delegation) ----------
+const actions = {
+  nav: id => go(id),
+  'new-product': () => openProduct(null),
+  'edit-product': id => openProduct(id),
+  'del-product': async id => {
+    const p = productById(id);
+    if (!p) return;
+    if (soldQty(id) > 0) return toast('No se puede borrar: tiene ventas registradas. Bórralas antes.', 'err');
+    if (!(await askConfirm(`¿Borrar "${p.name}"?`, 'Borrar'))) return;
+    state.products = state.products.filter(x => x.id !== id);
+    commit('Producto borrado');
+  },
+  'sell-from': id => openSale(null, id),
+  'new-sale': () => openSale(null),
+  'edit-sale': id => openSale(state.sales.find(s => s.id === id)),
+  'del-sale': async id => {
+    if (!(await askConfirm('¿Borrar esta venta? Las unidades volverán al stock.', 'Borrar'))) return;
+    state.sales = state.sales.filter(s => s.id !== id);
+    commit('Venta borrada');
+  },
+  'save-low': () => {
+    const v = parseInt($('#low').value, 10);
+    if (!(v >= 0)) return toast('Introduce un número válido', 'err');
+    state.settings.lowStock = v;
+    commit('Ajuste guardado');
+  },
+  'csv-sales': exportSalesCSV,
+  'csv-stock': exportStockCSV,
+  'csv-monthly': exportMonthlyCSV,
+  'export-json': () => download(`reventa-copia-${today()}.json`, JSON.stringify(state, null, 2), 'application/json'),
+  'import-json': () => $('#file-import').click(),
+  demo: async () => {
+    if ((state.products.length || state.sales.length) && !(await askConfirm('Esto reemplazará tus datos actuales por los de ejemplo. ¿Continuar?', 'Cargar'))) return;
+    loadDemo();
+    ui.period = currentMonth();
+    commit('Datos de ejemplo cargados');
+  },
+  reset: async () => {
+    if (!(await askConfirm('¿Seguro? Se borrarán TODOS los productos y ventas.', 'Sí, continuar'))) return;
+    if (!(await askConfirm('Última confirmación: esta acción no se puede deshacer.', 'Borrar todo'))) return;
+    state = emptyState();
+    commit('Datos borrados');
+  },
+  close: (_, el) => el.closest('dialog').close(),
+  logout: () => { try { localStorage.removeItem(KEY); } catch (e) {} if (window.reventaSignOut) window.reventaSignOut(); },
+  'save-product': () => saveProduct(),
+  'save-sale': () => saveSale(),
+  'confirm-ok': () => settleConfirm(true),
+  'confirm-cancel': () => settleConfirm(false)
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = actions[el.dataset.act];
+  if (fn) fn(el.dataset.id, el);
+});
+
+document.addEventListener('input', e => {
+  const k = e.target.dataset.bind;
+  if (!k) return;
+  ui[k] = e.target.value;
+  if (e.target.dataset.partial) partials[e.target.dataset.partial]();
+  else render();
+});
+
+$('#file-import').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.products) || !Array.isArray(data.sales)) throw new Error('el archivo no es una copia válida');
+    if (!(await askConfirm(`Restaurar: ${data.products.length} productos y ${data.sales.length} ventas. Reemplazará los datos actuales.`, 'Restaurar'))) return;
+    state = sanitize(data);
+    commit('Copia restaurada');
+  } catch (err) {
+    toast('Error al restaurar: ' + err.message, 'err');
+  }
+});
+
+window.addEventListener('storage', () => { if (!SYNC.cloud) { state = loadState(); render(); } });
+
+render();
+(async () => {
+  let ns = null;
+  try { ns = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('db') : null; } catch (e) { ns = null; }
+  if (ns) {
+    startCloud(ns);
+  } else {
+    setSync('Solo en este dispositivo');
+    if (!storageOk) toast('Este navegador no permite guardar datos: descarga copias desde Ajustes.', 'err');
+    else if (startNotice) toast(startNotice, 'err');
+  }
+})();
+})();
+</script>
+</body>
+</html>
