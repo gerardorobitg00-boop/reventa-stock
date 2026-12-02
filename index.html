@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="ca">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reventa · Stock y ventas</title>
+<title>Reventa · Estoc i vendes</title>
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Reventa">
@@ -34,11 +34,11 @@ window.REVENTA_CONFIG = {
         wrap.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#f4f5f7;display:flex;align-items:center;justify-content:center;padding:20px;font:15px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b2028';
         wrap.innerHTML = '<form style="width:100%;max-width:340px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;padding:22px;display:grid;gap:12px">' +
           '<h2 style="margin:0;font-size:20px">📦 Reventa</h2>' +
-          '<div style="color:#6b7280;font-size:13px">Entra con tu cuenta para ver tus datos.</div>' +
-          '<input name="email" type="email" required placeholder="Correo" autocomplete="username" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
-          '<input name="password" type="password" required minlength="6" placeholder="Contraseña" autocomplete="current-password" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
-          '<button type="submit" style="padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer">Entrar</button>' +
-          '<button type="button" data-up style="padding:8px;border:0;background:none;color:#2563eb;font:inherit;cursor:pointer">Crear cuenta</button>' +
+          '<div style="color:#6b7280;font-size:13px">Entra amb el teu compte per veure les teves dades.</div>' +
+          '<input name="email" type="email" required placeholder="Correu" autocomplete="username" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
+          '<input name="password" type="password" required minlength="6" placeholder="Contrasenya" autocomplete="current-password" style="padding:10px;border:1px solid #e3e6eb;border-radius:8px;font:inherit">' +
+          '<button type="submit" style="padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer">Entra</button>' +
+          '<button type="button" data-up style="padding:8px;border:0;background:none;color:#2563eb;font:inherit;cursor:pointer">Crea un compte</button>' +
           '<div data-msg style="font-size:13px;color:#dc2626;min-height:18px"></div>' +
           '</form>';
         document.body.appendChild(wrap);
@@ -47,14 +47,14 @@ window.REVENTA_CONFIG = {
         const say = (text, bad) => { msg.style.color = bad ? '#dc2626' : '#6b7280'; msg.textContent = text; };
         async function act(mode) {
           if (!form.reportValidity()) return;
-          say('Un momento…', false);
+          say('Un moment…', false);
           const email = form.email.value.trim(), password = form.password.value;
           const res = mode === 'in'
             ? await sb.auth.signInWithPassword({ email, password })
             : await sb.auth.signUp({ email, password });
           if (res.error) return say(res.error.message, true);
           if (res.data && res.data.session) { wrap.remove(); resolve(res.data.session); }
-          else say('Cuenta creada. Confirma el correo y vuelve a entrar.', false);
+          else say('Compte creat. Confirma el correu i torna a entrar.', false);
         }
         form.addEventListener('submit', e => { e.preventDefault(); act('in'); });
         wrap.querySelector('[data-up]').addEventListener('click', () => act('up'));
@@ -222,11 +222,11 @@ svg{display:block} svg text{font-size:11px}
 <header class="top"><div class="top-in">
   <div class="brand">📦 Reventa <span class="sub" id="sync"></span></div>
   <nav class="nav" id="nav">
-    <button data-act="nav" data-id="resumen">Resumen</button>
-    <button data-act="nav" data-id="stock">Stock</button>
-    <button data-act="nav" data-id="ventas">Ventas</button>
+    <button data-act="nav" data-id="resumen">Resum</button>
+    <button data-act="nav" data-id="stock">Estoc</button>
+    <button data-act="nav" data-id="ventas">Vendes</button>
     <button data-act="nav" data-id="informes">Informes</button>
-    <button data-act="nav" data-id="ajustes">Ajustes</button>
+    <button data-act="nav" data-id="ajustes">Ajustos</button>
   </nav>
 </div></header>
 
@@ -234,55 +234,55 @@ svg{display:block} svg text{font-size:11px}
 
 <dialog id="dlg-product">
   <form class="f" id="form-product">
-    <h3 id="prod-title">Nuevo producto</h3>
+    <h3 id="prod-title">Nou producte</h3>
     <div class="photo-field">
-      <div class="photo-prev" id="prod-photo-prev">Sin foto</div>
+      <div class="photo-prev" id="prod-photo-prev">Sense foto</div>
       <div class="links">
         <input type="file" id="prod-photo-file" accept="image/*">
-        <button type="button" class="btn btn-sm" data-act="clear-photo">Quitar foto</button>
+        <button type="button" class="btn btn-sm" data-act="clear-photo">Treu la foto</button>
       </div>
     </div>
-    <label>Nombre *<input name="name" required maxlength="120"></label>
+    <label>Nom *<input name="name" required maxlength="120"></label>
     <div class="row2">
-      <label>SKU / referencia<input name="sku" maxlength="60"></label>
-      <label>Categoría<select name="category"></select></label>
+      <label>SKU / referència<input name="sku" maxlength="60"></label>
+      <label>Categoria<select name="category"></select></label>
     </div>
     <div class="row2">
-      <label>Coste de compra por unidad (€) *<input name="unitCost" type="number" step="0.01" min="0" required></label>
-      <label>Unidades compradas *<input name="qtyBought" type="number" step="1" min="1" required></label>
+      <label>Cost de compra per unitat (€) *<input name="unitCost" type="number" step="0.01" min="0" required></label>
+      <label>Unitats comprades *<input name="qtyBought" type="number" step="1" min="1" required></label>
     </div>
     <div class="row2">
-      <label>Fecha de compra *<input name="purchaseDate" type="date" required></label>
-      <label>Dónde lo compraste<input name="source" maxlength="80" placeholder="Wallapop, mercadillo, tienda…"></label>
+      <label>Data de compra *<input name="purchaseDate" type="date" required></label>
+      <label>On ho vas comprar<input name="source" maxlength="80" placeholder="Wallapop, mercat de segona mà, botiga…"></label>
     </div>
-    <label>Notas<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+    <label>Notes<textarea name="notes" rows="2" maxlength="500"></textarea></label>
     <p class="hint" id="prod-hint"></p>
     <div class="acts">
-      <button type="button" class="btn" data-act="close">Cancelar</button>
-      <button type="button" class="btn btn-primary" data-act="save-product">Guardar</button>
+      <button type="button" class="btn" data-act="close">Cancel·la</button>
+      <button type="button" class="btn btn-primary" data-act="save-product">Desa</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="dlg-sale">
   <form class="f" id="form-sale">
-    <h3 id="sale-title">Registrar venta</h3>
-    <label>Producto *<select name="productId" required></select></label>
+    <h3 id="sale-title">Registrar venda</h3>
+    <label>Producte *<select name="productId" required></select></label>
     <p class="hint" id="sale-stock"></p>
     <div class="row2">
-      <label>Fecha de venta *<input name="date" type="date" required></label>
+      <label>Data de venda *<input name="date" type="date" required></label>
       <label>Canal *<select name="channel"></select></label>
     </div>
     <div class="row2">
-      <label>Unidades *<input name="qty" type="number" step="1" min="1" required></label>
-      <label>Precio de venta por unidad (€) *<input name="unitPrice" type="number" step="0.01" min="0" required></label>
+      <label>Unitats *<input name="qty" type="number" step="1" min="1" required></label>
+      <label>Preu de venda per unitat (€) *<input name="unitPrice" type="number" step="0.01" min="0" required></label>
     </div>
-    <label>Comisiones + envío, total de la venta (€)<input name="fees" type="number" step="0.01" min="0" value="0"></label>
-    <label>Notas<input name="notes" maxlength="200" placeholder="Opcional"></label>
+    <label>Comissions + enviament, total de la venda (€)<input name="fees" type="number" step="0.01" min="0" value="0"></label>
+    <label>Notes<input name="notes" maxlength="200" placeholder="Opcional"></label>
     <div class="preview" id="sale-preview"></div>
     <div class="acts">
-      <button type="button" class="btn" data-act="close">Cancelar</button>
-      <button type="button" class="btn btn-primary" data-act="save-sale">Guardar</button>
+      <button type="button" class="btn" data-act="close">Cancel·la</button>
+      <button type="button" class="btn btn-primary" data-act="save-sale">Desa</button>
     </div>
   </form>
 </dialog>
@@ -291,8 +291,8 @@ svg{display:block} svg text{font-size:11px}
   <div class="f">
     <p id="confirm-msg" style="margin:0;font-size:15px"></p>
     <div class="acts">
-      <button type="button" class="btn" data-act="confirm-cancel">Cancelar</button>
-      <button type="button" class="btn btn-primary" data-act="confirm-ok" id="confirm-ok">Aceptar</button>
+      <button type="button" class="btn" data-act="confirm-cancel">Cancel·la</button>
+      <button type="button" class="btn btn-primary" data-act="confirm-ok" id="confirm-ok">Accepta</button>
     </div>
   </div>
 </dialog>
@@ -308,7 +308,11 @@ const KEY = 'reventa-stock-v1';
 const VIEWS = ['resumen', 'stock', 'ventas', 'informes', 'ajustes'];
 const CHANNELS = ['Wallapop', 'Vinted', 'eBay', 'Amazon', 'Tienda física', 'Web propia', 'Otro'];
 const CATEGORIES = ['Ropa', 'Calzado', 'Electrónica', 'Coleccionismo', 'Hogar', 'Juguetes', 'Otro'];
-const MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const CATEGORY_LABELS = { 'Ropa': 'Roba', 'Calzado': 'Calçat', 'Electrónica': 'Electrònica', 'Coleccionismo': 'Col·leccionisme', 'Hogar': 'Llar', 'Juguetes': 'Joguines', 'Otro': 'Altres' };
+const CHANNEL_LABELS = { 'Tienda física': 'Botiga física', 'Web propia': 'Web pròpia', 'Otro': 'Altres' };
+const catLabel = v => CATEGORY_LABELS[v] || v;
+const chanLabel = v => CHANNEL_LABELS[v] || v;
+const MONTHS_CA = ['gen', 'feb', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'des'];
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -318,9 +322,9 @@ const formSale = $('#form-sale');
 const dlgProduct = $('#dlg-product');
 const dlgSale = $('#dlg-sale');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-const eur = n => (Number(n) || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
-const numFmt = n => (Number(n) || 0).toLocaleString('es-ES', { maximumFractionDigits: 0 });
-const pctFmt = n => (isFinite(n) ? n : 0).toLocaleString('es-ES', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const eur = n => (Number(n) || 0).toLocaleString('ca-ES', { style: 'currency', currency: 'EUR' });
+const numFmt = n => (Number(n) || 0).toLocaleString('ca-ES', { maximumFractionDigits: 0 });
+const pctFmt = n => (isFinite(n) ? n : 0).toLocaleString('ca-ES', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmt2 = n => (Number(n) || 0).toFixed(2).replace('.', ',');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cls = n => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
@@ -332,8 +336,8 @@ function localISO(d = new Date()) { return new Date(d.getTime() - d.getTimezoneO
 const today = () => localISO();
 const currentMonth = () => today().slice(0, 7);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })); };
-const shortMonth = ym => MONTHS_ES[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
+const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return cap(new Date(y, m - 1, 1).toLocaleDateString('ca-ES', { month: 'long', year: 'numeric' })); };
+const shortMonth = ym => MONTHS_CA[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
 
 function lastMonths(n) {
   const out = [];
@@ -371,14 +375,14 @@ function loadState() {
   try { return sanitize(JSON.parse(raw)); }
   catch (e) {
     try { localStorage.setItem(KEY + '-backup-' + Date.now(), raw); } catch (_) {}
-    startNotice = 'Los datos guardados estaban dañados. Se han copiado en una clave de respaldo.';
+    startNotice = 'Les dades desades estaven malmeses. S’han copiat en una clau de còpia de seguretat.';
     return emptyState();
   }
 }
 function saveLocalCache() {
   if (!storageOk) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch (e) { toast('No se pudo guardar en este navegador: ' + e.message, 'err'); }
+  catch (e) { toast('No s’ha pogut desar en aquest navegador: ' + e.message, 'err'); }
 }
 
 // ---------- sincronización entre dispositivos (capacidad "db" de Claude) ----------
@@ -389,7 +393,7 @@ const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
   : JSON.stringify(v);
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const sigState = s => canon({ products: [...s.products].sort(byId), sales: [...s.sales].sort(byId), settings: s.settings });
-const timeNow = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const timeNow = () => new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' });
 
 const SYNC = {
   cloud: false, db: null, ready: false, timer: null,
@@ -448,18 +452,18 @@ function queueOps(ops) {
       .then(() => runOp(op))
       .then(() => {
         SYNC.pending--;
-        if (SYNC.pending === 0) setSync('Sincronizado · ' + timeNow(), 'ok');
+        if (SYNC.pending === 0) setSync('Sincronitzat · ' + timeNow(), 'ok');
       }, err => {
         SYNC.pending--;
         rollback(op);
-        setSync('Error al guardar en la nube', 'err');
-        toast('No se pudo guardar en la nube: ' + ((err && err.code) || (err && err.message) || 'error'), 'err');
+        setSync('Error en desar al núvol', 'err');
+        toast('No s’ha pogut desar al núvol: ' + ((err && err.code) || (err && err.message) || 'error'), 'err');
       })
       .then(() => {
         if (SYNC.pending === 0 && SYNC.remoteDirty) { SYNC.remoteDirty = false; maybeApply(); }
       });
   }
-  if (ops.length && SYNC.pending > 0) setSync('Guardando…');
+  if (ops.length && SYNC.pending > 0) setSync('Desant…');
 }
 
 function saveState() {
@@ -488,7 +492,7 @@ function applyRemote() {
     saveLocalCache();
     render();
   }
-  if (SYNC.pending === 0) setSync('Sincronizado · ' + timeNow(), 'ok');
+  if (SYNC.pending === 0) setSync('Sincronitzat · ' + timeNow(), 'ok');
 }
 
 function maybeApply() {
@@ -504,16 +508,16 @@ function maybeApply() {
 function startCloud(ns) {
   SYNC.db = ns;
   SYNC.cloud = true;
-  setSync('Conectando…');
+  setSync('Connectant…');
   SYNC.timer = setTimeout(() => {
-    if (!SYNC.ready) setSync('Sin respuesta del servidor · usando la copia de este dispositivo', 'err');
+    if (!SYNC.ready) setSync('Sense resposta del servidor · s’usa la còpia d’aquest dispositiu', 'err');
   }, 10000);
   const listen = (key, ref, load) => ref.onSnapshot(snap => {
     load(snap);
     SYNC.seen[key] = true;
     if (!snap.metadata.fromCache) SYNC.definitive[key] = true;
     maybeApply();
-  }, err => setSync('Error de conexión: ' + ((err && err.code) || 'desconocido'), 'err'));
+  }, err => setSync('Error de connexió: ' + ((err && err.code) || 'desconegut'), 'err'));
   const docsOf = snap => snap.docs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }));
   listen('products', ns.collection('products'), snap => { SYNC.remote.products = docsOf(snap); });
   listen('sales', ns.collection('sales'), snap => { SYNC.remote.sales = docsOf(snap); });
@@ -557,7 +561,7 @@ function topProducts(list) {
     map.set(s.productId, e);
   }
   return [...map.values()]
-    .map(e => ({ ...e, name: productById(e.id)?.name || 'Producto eliminado' }))
+    .map(e => ({ ...e, name: productById(e.id)?.name || 'Producte eliminat' }))
     .sort((a, b) => b.profit - a.profit);
 }
 function monthsAvailable() { // newest first
@@ -575,9 +579,9 @@ function monthsAvailable() { // newest first
   return out;
 }
 const inPeriod = date => ui.period === 'all' || date.slice(0, 7) === ui.period;
-const periodLabel = () => (ui.period === 'all' ? 'Histórico completo' : monthLabel(ui.period));
-const stockBadge = st => st <= 0 ? '<span class="badge b-out">Agotado</span>'
-  : st <= state.settings.lowStock ? '<span class="badge b-low">Bajo</span>' : '';
+const periodLabel = () => (ui.period === 'all' ? 'Historial complet' : monthLabel(ui.period));
+const stockBadge = st => st <= 0 ? '<span class="badge b-out">Esgotat</span>'
+  : st <= state.settings.lowStock ? '<span class="badge b-low">Baix</span>' : '';
 
 // ---------- UI state ----------
 const initial = location.hash.slice(1);
@@ -594,8 +598,8 @@ function periodSelect() {
   const months = monthsAvailable();
   const cur = months.includes(ui.period) || ui.period === 'all' ? ui.period : months[0];
   ui.period = cur;
-  return `<select data-bind="period" aria-label="Periodo">
-    ${opt('all', 'Todo el histórico', cur)}
+  return `<select data-bind="period" aria-label="Període">
+    ${opt('all', 'Tot l’historial', cur)}
     ${months.map(m => opt(m, monthLabel(m), cur)).join('')}
   </select>`;
 }
@@ -627,7 +631,7 @@ function barChart(rows) {
     });
     g += `<text class="ax" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${r.label}</text>`;
   });
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gráfico de ingresos y beneficio">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gràfic d’ingressos i benefici">${g}</svg>`;
 }
 
 // ---------- views ----------
@@ -642,58 +646,58 @@ function renderDashboard() {
   const rows = lastMonths(12).map(m => {
     const ms = sumSales(state.sales.filter(s => s.date.startsWith(m)));
     return { label: shortMonth(m), values: [
-      { v: ms.revenue, cls: 'bar-rev', name: 'Ingresos' },
-      { v: ms.profit, cls: 'bar-pro', name: 'Beneficio' }
+      { v: ms.revenue, cls: 'bar-rev', name: 'Ingressos' },
+      { v: ms.profit, cls: 'bar-pro', name: 'Benefici' }
     ] };
   });
   const top = topProducts(sales).slice(0, 5);
 
   app.innerHTML = `
-    <div class="head"><div><h2>Resumen</h2><div class="sub">${esc(periodLabel())}</div></div>${periodSelect()}</div>
-    ${!state.products.length ? '<div class="card">👋 Empieza añadiendo tus productos en <b>Stock</b>, o carga unos datos de ejemplo desde <b>Ajustes</b>.</div>' : ''}
+    <div class="head"><div><h2>Resum</h2><div class="sub">${esc(periodLabel())}</div></div>${periodSelect()}</div>
+    ${!state.products.length ? '<div class="card">👋 Comença afegint els teus productes a <b>Estoc</b>, o carrega unes dades d’exemple des d’<b>Ajustos</b>.</div>' : ''}
     <div class="kpis">
-      ${kpi('Ingresos', eur(t.revenue))}
-      ${kpi('Beneficio neto', eur(t.profit), cls(t.profit))}
-      ${kpi('Margen', pctFmt(t.margin), cls(t.margin))}
-      ${kpi('Ventas', numFmt(t.count))}
-      ${kpi('Uds vendidas', numFmt(t.units))}
-      ${kpi('Coste vendido', eur(t.cost))}
-      ${kpi('Envío / comisiones', eur(t.fees))}
+      ${kpi('Ingressos', eur(t.revenue))}
+      ${kpi('Benefici net', eur(t.profit), cls(t.profit))}
+      ${kpi('Marge', pctFmt(t.margin), cls(t.margin))}
+      ${kpi('Vendes', numFmt(t.count))}
+      ${kpi('Unitats venudes', numFmt(t.units))}
+      ${kpi('Cost venut', eur(t.cost))}
+      ${kpi('Enviament / comissions', eur(t.fees))}
     </div>
     <div class="grid2">
-      <div class="card"><h3>Ingresos y beneficio · últimos 12 meses</h3>
-        <div class="legend"><span><i class="bar-rev"></i>Ingresos</span><span><i class="bar-pro"></i>Beneficio</span></div>
+      <div class="card"><h3>Ingressos i benefici · últims 12 mesos</h3>
+        <div class="legend"><span><i class="bar-rev"></i>Ingressos</span><span><i class="bar-pro"></i>Benefici</span></div>
         ${barChart(rows)}
       </div>
-      <div class="card"><h3>Stock e inversión (ahora)</h3>
+      <div class="card"><h3>Estoc i inversió (ara)</h3>
         <div class="kv">
-          <div><span>Inversión total en compras</span><b>${eur(invested)}</b></div>
-          <div><span>Valor del stock (a coste)</span><b>${eur(stockValue)}</b></div>
-          <div><span>Unidades en stock</span><b>${numFmt(stockUnits)}</b></div>
-          <div><span>Beneficio histórico total</span><b class="${cls(allProfit)}">${eur(allProfit)}</b></div>
+          <div><span>Inversió total en compres</span><b>${eur(invested)}</b></div>
+          <div><span>Valor de l’estoc (a cost)</span><b>${eur(stockValue)}</b></div>
+          <div><span>Unitats en estoc</span><b>${numFmt(stockUnits)}</b></div>
+          <div><span>Benefici històric total</span><b class="${cls(allProfit)}">${eur(allProfit)}</b></div>
         </div>
-        <h3 style="margin-top:16px">Stock bajo o agotado</h3>
+        <h3 style="margin-top:16px">Estoc baix o esgotat</h3>
         ${low.length
-          ? low.slice(0, 8).map(p => `<div class="alert-item"><span>${esc(p.name)}</span><span>${stockOf(p)} uds ${stockColumnBadge(p)}</span></div>`).join('')
-          : '<div class="sub">Todo el stock está por encima del umbral.</div>'}
+          ? low.slice(0, 8).map(p => `<div class="alert-item"><span>${esc(p.name)}</span><span>${stockOf(p)} uts ${stockColumnBadge(p)}</span></div>`).join('')
+          : '<div class="sub">Tot l’estoc està per sobre del llindar.</div>'}
       </div>
     </div>
-    <div class="card"><h3>Top productos · ${esc(periodLabel())}</h3>
+    <div class="card"><h3>Top productes · ${esc(periodLabel())}</h3>
       ${top.length ? `<div class="tw"><table>
-        <thead><tr><th>Producto</th><th class="r">Uds</th><th class="r">Ingreso</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
+        <thead><tr><th>Producte</th><th class="r">Unitats</th><th class="r">Ingrés</th><th class="r">Benefici</th><th class="r">Marge</th></tr></thead>
         <tbody>${top.map(e => `<tr><td>${esc(e.name)}</td><td class="r">${e.units}</td><td class="r">${eur(e.revenue)}</td><td class="r ${cls(e.profit)}"><b>${eur(e.profit)}</b></td><td class="r">${pctFmt(e.revenue ? e.profit / e.revenue : 0)}</td></tr>`).join('')}</tbody>
-      </table></div>` : '<div class="empty">Sin ventas en este periodo.</div>'}
+      </table></div>` : '<div class="empty">Sense vendes en aquest període.</div>'}
     </div>`;
 }
 
 function renderStock() {
   app.innerHTML = `
-    <div class="head"><h2>Stock</h2><button class="btn btn-primary" data-act="new-product">+ Nuevo producto</button></div>
+    <div class="head"><h2>Estoc</h2><button class="btn btn-primary" data-act="new-product">+ Nou producte</button></div>
     <div class="toolbar">
-      <input type="search" placeholder="Buscar por nombre o SKU…" value="${esc(ui.qStock)}" data-bind="qStock" data-partial="stock" aria-label="Buscar en stock">
-      <select data-bind="catStock" data-partial="stock" aria-label="Categoría">
-        <option value="">Todas las categorías</option>
-        ${CATEGORIES.map(c => opt(c, c, ui.catStock)).join('')}
+      <input type="search" placeholder="Cerca per nom o SKU…" value="${esc(ui.qStock)}" data-bind="qStock" data-partial="stock" aria-label="Cerca a l’estoc">
+      <select data-bind="catStock" data-partial="stock" aria-label="Categoria">
+        <option value="">Totes les categories</option>
+        ${CATEGORIES.map(c => opt(c, catLabel(c), ui.catStock)).join('')}
       </select>
     </div>
     <div class="card" style="padding:0"><div id="stock-table" class="tw"></div></div>`;
@@ -707,7 +711,7 @@ function renderStockTable() {
     .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''));
   const el = $('#stock-table');
   if (!list.length) {
-    el.innerHTML = `<div class="empty">${state.products.length ? 'Ningún producto coincide con el filtro.' : 'Aún no tienes productos. Pulsa “+ Nuevo producto”.'}</div>`;
+    el.innerHTML = `<div class="empty">${state.products.length ? 'Cap producte coincideix amb el filtre.' : 'Encara no tens productes. Prem «+ Nou producte».'}</div>`;
     return;
   }
   const body = list.map(p => {
@@ -718,7 +722,7 @@ function renderStockTable() {
     return `<tr>
       <td class="ph"><button type="button" data-act="edit-product" data-id="${p.id}">${thumb}</button></td>
       <td><b>${esc(p.name)}</b><div class="sub">${esc(p.sku || '')}${p.sku && p.source ? ' · ' : ''}${esc(p.source || '')}</div></td>
-      <td>${esc(p.category || '—')}</td>
+      <td>${esc(catLabel(p.category) || '—')}</td>
       <td>${esc(p.purchaseDate)}</td>
       <td class="r">${eur(p.unitCost)}</td>
       <td class="r">${p.qtyBought}</td>
@@ -726,31 +730,31 @@ function renderStockTable() {
       <td class="r"><b>${st}</b>${stockBadge(st)}</td>
       <td class="r">${eur(st * p.unitCost)}</td>
       <td class="r"><div class="links">
-        <button class="btn btn-sm" data-act="sell-from" data-id="${p.id}" ${st <= 0 ? 'disabled' : ''}>Vender</button>
-        <button class="btn btn-sm" data-act="edit-product" data-id="${p.id}">Editar</button>
-        <button class="btn btn-sm btn-danger" data-act="del-product" data-id="${p.id}">Borrar</button>
+        <button class="btn btn-sm" data-act="sell-from" data-id="${p.id}" ${st <= 0 ? 'disabled' : ''}>Vendre</button>
+        <button class="btn btn-sm" data-act="edit-product" data-id="${p.id}">Edita</button>
+        <button class="btn btn-sm btn-danger" data-act="del-product" data-id="${p.id}">Esborra</button>
       </div></td>
     </tr>`;
   }).join('');
   const totUnits = list.reduce((a, p) => a + stockOf(p), 0);
   const totValue = list.reduce((a, p) => a + stockOf(p) * p.unitCost, 0);
   el.innerHTML = `<table>
-    <thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Compra</th><th class="r">Coste/ud</th><th class="r">Compradas</th><th class="r">Vendidas</th><th class="r">Stock</th><th class="r">Valor stock</th><th></th></tr></thead>
+    <thead><tr><th></th><th>Producte</th><th>Categoria</th><th>Compra</th><th class="r">Cost/ut</th><th class="r">Comprades</th><th class="r">Venudes</th><th class="r">Estoc</th><th class="r">Valor estoc</th><th></th></tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td colspan="7">Total en stock</td><td class="r">${totUnits}</td><td class="r">${eur(totValue)}</td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="7">Total en estoc</td><td class="r">${totUnits}</td><td class="r">${eur(totValue)}</td><td></td></tr></tfoot>
   </table>`;
 }
 
 function renderSales() {
   app.innerHTML = `
-    <div class="head"><div><h2>Ventas</h2><div class="sub">${esc(periodLabel())}</div></div>
-      <div class="links">${periodSelect()}<button class="btn btn-primary" data-act="new-sale">+ Registrar venta</button></div>
+    <div class="head"><div><h2>Vendes</h2><div class="sub">${esc(periodLabel())}</div></div>
+      <div class="links">${periodSelect()}<button class="btn btn-primary" data-act="new-sale">+ Registrar venda</button></div>
     </div>
     <div class="toolbar">
-      <input type="search" placeholder="Buscar producto…" value="${esc(ui.qSales)}" data-bind="qSales" data-partial="sales" aria-label="Buscar ventas">
+      <input type="search" placeholder="Cerca producte…" value="${esc(ui.qSales)}" data-bind="qSales" data-partial="sales" aria-label="Cerca vendes">
       <select data-bind="chanSales" data-partial="sales" aria-label="Canal">
-        <option value="">Todos los canales</option>
-        ${CHANNELS.map(c => opt(c, c, ui.chanSales)).join('')}
+        <option value="">Tots els canals</option>
+        ${CHANNELS.map(c => opt(c, chanLabel(c), ui.chanSales)).join('')}
       </select>
     </div>
     <div class="card" style="padding:0"><div id="sales-table" class="tw"></div></div>`;
@@ -766,15 +770,15 @@ function renderSalesTable() {
   const el = $('#sales-table');
   if (!list.length) {
     const canSell = state.products.some(p => stockOf(p) > 0);
-    el.innerHTML = `<div class="empty">No hay ventas en este filtro. ${canSell ? 'Pulsa “+ Registrar venta”.' : 'Primero necesitas productos con stock.'}</div>`;
+    el.innerHTML = `<div class="empty">No hi ha vendes amb aquest filtre. ${canSell ? 'Prem «+ Registrar venda».' : 'Primer necessites productes amb estoc.'}</div>`;
     return;
   }
   const body = list.map(s => {
     const f = fin(s), p = productById(s.productId);
     return `<tr>
       <td>${esc(s.date)}</td>
-      <td><b>${esc(p ? p.name : 'Producto eliminado')}</b>${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td>
-      <td>${esc(s.channel)}</td>
+      <td><b>${esc(p ? p.name : 'Producte eliminat')}</b>${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td>
+      <td>${esc(chanLabel(s.channel))}</td>
       <td class="r">${s.qty}</td>
       <td class="r">${eur(s.unitPrice)}</td>
       <td class="r">${eur(f.revenue)}</td>
@@ -782,29 +786,29 @@ function renderSalesTable() {
       <td class="r">${eur(f.fees)}</td>
       <td class="r ${cls(f.profit)}"><b>${eur(f.profit)}</b></td>
       <td class="r"><div class="links">
-        <button class="btn btn-sm" data-act="edit-sale" data-id="${s.id}">Editar</button>
-        <button class="btn btn-sm btn-danger" data-act="del-sale" data-id="${s.id}">Borrar</button>
+        <button class="btn btn-sm" data-act="edit-sale" data-id="${s.id}">Edita</button>
+        <button class="btn btn-sm btn-danger" data-act="del-sale" data-id="${s.id}">Esborra</button>
       </div></td>
     </tr>`;
   }).join('');
   const t = sumSales(list);
   el.innerHTML = `<table>
-    <thead><tr><th>Fecha</th><th>Producto</th><th>Canal</th><th class="r">Uds</th><th class="r">Precio/ud</th><th class="r">Ingreso</th><th class="r">Coste</th><th class="r">Gastos</th><th class="r">Beneficio</th><th></th></tr></thead>
+    <thead><tr><th>Data</th><th>Producte</th><th>Canal</th><th class="r">Unitats</th><th class="r">Preu/ut</th><th class="r">Ingrés</th><th class="r">Cost</th><th class="r">Despeses</th><th class="r">Benefici</th><th></th></tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td colspan="3">Total (${t.count} ventas)</td><td class="r">${t.units}</td><td></td><td class="r">${eur(t.revenue)}</td><td class="r">${eur(t.cost)}</td><td class="r">${eur(t.fees)}</td><td class="r ${cls(t.profit)}">${eur(t.profit)}</td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="3">Total (${t.count} vendes)</td><td class="r">${t.units}</td><td></td><td class="r">${eur(t.revenue)}</td><td class="r">${eur(t.cost)}</td><td class="r">${eur(t.fees)}</td><td class="r ${cls(t.profit)}">${eur(t.profit)}</td><td></td></tr></tfoot>
   </table>`;
 }
 
-function groupTable(title, labelHead, keyOf) {
+function groupTable(title, labelHead, keyOf, labeler = v => v) {
   const ss = state.sales.filter(s => inPeriod(s.date));
   const map = {};
   for (const s of ss) { const k = keyOf(s) || '—'; (map[k] ||= []).push(s); }
   const lines = Object.entries(map).map(([k, list]) => ({ k, t: sumSales(list) })).sort((a, b) => b.t.profit - a.t.profit);
   const inner = !lines.length
-    ? '<div class="empty">Sin ventas en este periodo.</div>'
+    ? '<div class="empty">Sense vendes en aquest període.</div>'
     : `<div class="tw"><table>
-        <thead><tr><th>${labelHead}</th><th class="r">Ventas</th><th class="r">Uds</th><th class="r">Ingreso</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
-        <tbody>${lines.map(l => `<tr><td>${esc(l.k)}</td><td class="r">${l.t.count}</td><td class="r">${l.t.units}</td><td class="r">${eur(l.t.revenue)}</td><td class="r ${cls(l.t.profit)}"><b>${eur(l.t.profit)}</b></td><td class="r">${pctFmt(l.t.margin)}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>${labelHead}</th><th class="r">Vendes</th><th class="r">Unitats</th><th class="r">Ingrés</th><th class="r">Benefici</th><th class="r">Marge</th></tr></thead>
+        <tbody>${lines.map(l => `<tr><td>${esc(labeler(l.k))}</td><td class="r">${l.t.count}</td><td class="r">${l.t.units}</td><td class="r">${eur(l.t.revenue)}</td><td class="r ${cls(l.t.profit)}"><b>${eur(l.t.profit)}</b></td><td class="r">${pctFmt(l.t.margin)}</td></tr>`).join('')}</tbody>
       </table></div>`;
   return `<div class="card"><h3>${title}</h3>${inner}</div>`;
 }
@@ -822,9 +826,9 @@ function renderReports() {
     return a;
   }, { inv: 0, revenue: 0, cost: 0, fees: 0, profit: 0, units: 0, count: 0 });
   app.innerHTML = `
-    <div class="head"><h2>Informes</h2><button class="btn" data-act="csv-monthly">Exportar resumen mensual (CSV)</button></div>
+    <div class="head"><h2>Informes</h2><button class="btn" data-act="csv-monthly">Exporta el resum mensual (CSV)</button></div>
     <div class="card" style="padding:0"><div class="tw"><table>
-      <thead><tr><th>Mes</th><th class="r">Compras</th><th class="r">Ventas</th><th class="r">Uds</th><th class="r">Ingresos</th><th class="r">Coste</th><th class="r">Gastos</th><th class="r">Beneficio</th><th class="r">Margen</th></tr></thead>
+      <thead><tr><th>Mes</th><th class="r">Compres</th><th class="r">Vendes</th><th class="r">Unitats</th><th class="r">Ingressos</th><th class="r">Cost</th><th class="r">Despeses</th><th class="r">Benefici</th><th class="r">Marge</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
         <td><b>${monthLabel(r.m)}</b></td>
         <td class="r">${eur(r.inv)}</td>
@@ -838,49 +842,49 @@ function renderReports() {
       </tr>`).join('')}</tbody>
       <tfoot><tr><td>Total</td><td class="r">${eur(tot.inv)}</td><td class="r">${tot.count}</td><td class="r">${tot.units}</td><td class="r">${eur(tot.revenue)}</td><td class="r">${eur(tot.cost)}</td><td class="r">${eur(tot.fees)}</td><td class="r ${cls(tot.profit)}">${eur(tot.profit)}</td><td class="r">${pctFmt(tot.revenue ? tot.profit / tot.revenue : 0)}</td></tr></tfoot>
     </table></div></div>
-    <div class="head" style="margin-top:8px"><h3 style="margin:0">Desglose · ${esc(periodLabel())}</h3>${periodSelect()}</div>
+    <div class="head" style="margin-top:8px"><h3 style="margin:0">Desglossament · ${esc(periodLabel())}</h3>${periodSelect()}</div>
     <div class="grid-eq">
-      ${groupTable('Por canal', 'Canal', s => s.channel)}
-      ${groupTable('Por categoría', 'Categoría', s => productById(s.productId)?.category)}
+      ${groupTable('Per canal', 'Canal', s => s.channel, chanLabel)}
+      ${groupTable('Per categoria', 'Categoria', s => productById(s.productId)?.category, catLabel)}
     </div>`;
 }
 
 function renderSettings() {
   app.innerHTML = `
-    <div class="head"><h2>Ajustes y datos</h2></div>
+    <div class="head"><h2>Ajustos i dades</h2></div>
     <div class="card">
-      <h3>Alertas de stock</h3>
+      <h3>Alertes d’estoc</h3>
       <div class="toolbar">
-        <label>Avisar cuando queden ≤ <input id="low" type="number" min="0" step="1" value="${state.settings.lowStock}" style="width:90px"> uds</label>
-        <button class="btn btn-primary" data-act="save-low">Guardar</button>
+        <label>Avisa quan quedin ≤ <input id="low" type="number" min="0" step="1" value="${state.settings.lowStock}" style="width:90px"> uts</label>
+        <button class="btn btn-primary" data-act="save-low">Desa</button>
       </div>
     </div>
     <div class="card">
-      <h3>Copia de seguridad</h3>
-      <p class="hint">Tus datos se guardan en este navegador. Descarga una copia de vez en cuando, sobre todo antes de cambiar de dispositivo o borrar la caché del navegador.</p>
+      <h3>Còpia de seguretat</h3>
+      <p class="hint">Les teves dades es desen en aquest navegador. Descarrega una còpia de tant en tant, sobretot abans de canviar de dispositiu o esborrar la memòria cau del navegador.</p>
       <div class="toolbar" style="margin-top:10px">
-        <button class="btn btn-primary" data-act="export-json">Descargar copia (.json)</button>
-        <button class="btn" data-act="import-json">Restaurar copia…</button>
+        <button class="btn btn-primary" data-act="export-json">Descarrega una còpia (.json)</button>
+        <button class="btn" data-act="import-json">Restaura una còpia…</button>
       </div>
     </div>
     <div class="card">
-      <h3>Exportar a Excel (CSV)</h3>
+      <h3>Exporta a Excel (CSV)</h3>
       <div class="toolbar">
-        <button class="btn" data-act="csv-sales">Ventas</button>
-        <button class="btn" data-act="csv-stock">Stock</button>
-        <button class="btn" data-act="csv-monthly">Resumen mensual</button>
+        <button class="btn" data-act="csv-sales">Vendes</button>
+        <button class="btn" data-act="csv-stock">Estoc</button>
+        <button class="btn" data-act="csv-monthly">Resum mensual</button>
       </div>
-      <p class="hint">Los CSV usan punto y coma (;) y coma decimal, listos para abrir en Excel en español.</p>
+      <p class="hint">Els CSV usen punt i coma (;) i coma decimal, a punt per obrir-los a Excel.</p>
     </div>
     <div class="card">
-      <h3>Datos de ejemplo</h3>
-      <p class="hint">Carga 3 productos y varias ventas para probar la app. Reemplaza los datos actuales.</p>
-      <div class="toolbar" style="margin-top:10px"><button class="btn" data-act="demo">Cargar datos de ejemplo</button></div>
+      <h3>Dades d’exemple</h3>
+      <p class="hint">Carrega 3 productes i diverses vendes per provar l’app. Substitueix les dades actuals.</p>
+      <div class="toolbar" style="margin-top:10px"><button class="btn" data-act="demo">Carrega dades d’exemple</button></div>
     </div>
-    ${window.reventaSignOut ? '<div class="card"><h3>Cuenta</h3><button class="btn" data-act="logout">Cerrar sesión en este dispositivo</button></div>' : ''}
+    ${window.reventaSignOut ? '<div class="card"><h3>Compte</h3><button class="btn" data-act="logout">Tanca la sessió en aquest dispositiu</button></div>' : ''}
     <div class="card">
-      <h3>Zona peligrosa</h3>
-      <button class="btn btn-danger" data-act="reset">Borrar todos los datos</button>
+      <h3>Zona perillosa</h3>
+      <button class="btn btn-danger" data-act="reset">Esborra totes les dades</button>
     </div>`;
 }
 
@@ -893,7 +897,7 @@ function settleConfirm(ok) {
   if (dlgConfirm.open) dlgConfirm.close();
   if (done) done(ok);
 }
-function askConfirm(msg, okText = 'Aceptar') {
+function askConfirm(msg, okText = 'Accepta') {
   $('#confirm-msg').textContent = msg;
   $('#confirm-ok').textContent = okText;
   return new Promise(resolve => {
@@ -930,15 +934,15 @@ function openProduct(id) {
   formProduct.reset();
   pendingPhoto = p?.photo || null;
   renderPhotoPrev();
-  $('#prod-title').textContent = p ? 'Editar producto' : 'Nuevo producto';
-  fld(formProduct, 'category').innerHTML = CATEGORIES.map(c => opt(c, c, p?.category)).join('');
+  $('#prod-title').textContent = p ? 'Edita el producte' : 'Nou producte';
+  fld(formProduct, 'category').innerHTML = CATEGORIES.map(c => opt(c, catLabel(c), p?.category)).join('');
   setVals(formProduct, {
     name: p?.name, sku: p?.sku, category: p?.category, unitCost: p?.unitCost,
     qtyBought: p?.qtyBought, purchaseDate: p?.purchaseDate || today(), source: p?.source, notes: p?.notes
   });
   const sold = p ? soldQty(p.id) : 0;
   fld(formProduct, 'qtyBought').min = Math.max(1, sold);
-  $('#prod-hint').textContent = sold ? `Ya has vendido ${sold} uds de este producto: no puedes bajar de esa cantidad comprada.` : '';
+  $('#prod-hint').textContent = sold ? `Ja has venut ${sold} uts d’aquest producte: no pots baixar de la quantitat comprada.` : '';
   $('#prod-hint').className = 'hint';
   dlgProduct.showModal();
 }
@@ -957,13 +961,13 @@ function shrinkImage(file, max) {
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', 0.75));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagen no válida')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imatge no vàlida')); };
     img.src = url;
   });
 }
 
 function renderPhotoPrev() {
-  $('#prod-photo-prev').innerHTML = pendingPhoto ? `<img src="${pendingPhoto}" alt="">` : 'Sin foto';
+  $('#prod-photo-prev').innerHTML = pendingPhoto ? `<img src="${pendingPhoto}" alt="">` : 'Sense foto';
 }
 
 $('#prod-photo-file').addEventListener('change', async e => {
@@ -974,7 +978,7 @@ $('#prod-photo-file').addEventListener('change', async e => {
     pendingPhoto = await shrinkImage(file, 320);
     renderPhotoPrev();
   } catch (err) {
-    toast('No se pudo leer la imagen', 'err');
+    toast('No s’ha pogut llegir la imatge', 'err');
   }
 });
 
@@ -991,18 +995,18 @@ function saveProduct() {
     source: fld(formProduct, 'source').value.trim(),
     notes: fld(formProduct, 'notes').value.trim()
   };
-  if (!(v.unitCost >= 0) || !(v.qtyBought >= 1)) return toast('Revisa precio y unidades', 'err');
+  if (!(v.unitCost >= 0) || !(v.qtyBought >= 1)) return toast('Revisa preu i unitats', 'err');
   if (editingProductId) {
     const p = productById(editingProductId);
     const sold = soldQty(p.id);
-    if (v.qtyBought < sold) return toast(`No puedes bajar de ${sold} uds (ya vendidas)`, 'err');
+    if (v.qtyBought < sold) return toast(`No pots baixar de ${sold} uts (ja venudes)`, 'err');
     Object.assign(p, v);
     dlgProduct.close();
-    commit('Producto actualizado');
+    commit('Producte actualitzat');
   } else {
     state.products.push({ id: uid(), ...v, createdAt: Date.now() });
     dlgProduct.close();
-    commit('Producto añadido');
+    commit('Producte afegit');
   }
 }
 formProduct.addEventListener('submit', e => { e.preventDefault(); saveProduct(); });
@@ -1016,7 +1020,7 @@ function updateSalePreview() {
   const fees = Number(fld(f, 'fees').value) || 0;
   const hint = $('#sale-stock'), prev = $('#sale-preview');
   if (!p) {
-    hint.textContent = 'Elige un producto para ver su stock disponible.';
+    hint.textContent = 'Tria un producte per veure el seu estoc disponible.';
     hint.className = 'hint';
     prev.innerHTML = '';
     return;
@@ -1024,24 +1028,24 @@ function updateSalePreview() {
   const avail = availableFor(p.id, editingSaleId);
   fld(f, 'qty').max = avail;
   const over = qty > avail;
-  hint.textContent = `Stock disponible: ${avail} uds · coste ${eur(p.unitCost)}/ud` + (over ? ' · no hay suficientes unidades' : '');
+  hint.textContent = `Estoc disponible: ${avail} uts · cost ${eur(p.unitCost)}/ut` + (over ? ' · no hi ha prou unitats' : '');
   hint.className = 'hint' + (over ? ' err' : '');
   const editSale = editingSaleId ? state.sales.find(x => x.id === editingSaleId) : null;
   const ucost = editSale && editSale.productId === p.id ? editSale.unitCost : p.unitCost;
   const revenue = qty * price, cost = qty * ucost, profit = revenue - cost - fees;
-  prev.innerHTML = `<div>Ingreso<b>${eur(revenue)}</b></div><div>Coste<b>${eur(cost)}</b></div><div>Gastos<b>${eur(fees)}</b></div><div>Beneficio<b class="${cls(profit)}">${eur(profit)}</b></div>`;
+  prev.innerHTML = `<div>Ingrés<b>${eur(revenue)}</b></div><div>Cost<b>${eur(cost)}</b></div><div>Despeses<b>${eur(fees)}</b></div><div>Benefici<b class="${cls(profit)}">${eur(profit)}</b></div>`;
 }
 
 function openSale(sale, presetId) {
   editingSaleId = sale ? sale.id : null;
   formSale.reset();
-  $('#sale-title').textContent = sale ? 'Editar venta' : 'Registrar venta';
+  $('#sale-title').textContent = sale ? 'Edita la venda' : 'Registrar venda';
   const list = state.products.filter(p => stockOf(p) > 0 || (sale && p.id === sale.productId));
-  if (!list.length) return toast('No hay stock disponible. Añade o reabastece productos.', 'err');
+  if (!list.length) return toast('No hi ha estoc disponible. Afegeix o reposa productes.', 'err');
   const selected = sale?.productId || presetId || '';
-  fld(formSale, 'productId').innerHTML = '<option value="">Elige producto…</option>' + list.map(p =>
-    opt(p.id, `${p.name}${p.sku ? ' · ' + p.sku : ''} (stock ${availableFor(p.id, editingSaleId)})`, selected)).join('');
-  fld(formSale, 'channel').innerHTML = CHANNELS.map(c => opt(c, c, sale ? sale.channel : CHANNELS[0])).join('');
+  fld(formSale, 'productId').innerHTML = '<option value="">Tria un producte…</option>' + list.map(p =>
+    opt(p.id, `${p.name}${p.sku ? ' · ' + p.sku : ''} (estoc ${availableFor(p.id, editingSaleId)})`, selected)).join('');
+  fld(formSale, 'channel').innerHTML = CHANNELS.map(c => opt(c, chanLabel(c), sale ? sale.channel : CHANNELS[0])).join('');
   setVals(formSale, {
     productId: selected,
     date: sale?.date || today(),
@@ -1060,13 +1064,13 @@ function saveSale() {
   if (!formSale.reportValidity()) return;
   const pid = fld(formSale, 'productId').value;
   const p = productById(pid);
-  if (!p) return toast('Elige un producto', 'err');
+  if (!p) return toast('Tria un producte', 'err');
   const qty = parseInt(fld(formSale, 'qty').value, 10);
   const unitPrice = Number(fld(formSale, 'unitPrice').value);
   const fees = Number(fld(formSale, 'fees').value) || 0;
-  if (!(qty >= 1) || !(unitPrice >= 0) || fees < 0) return toast('Revisa los valores', 'err');
+  if (!(qty >= 1) || !(unitPrice >= 0) || fees < 0) return toast('Revisa els valors', 'err');
   const avail = availableFor(pid, editingSaleId);
-  if (qty > avail) return toast(`Solo hay ${avail} uds disponibles`, 'err');
+  if (qty > avail) return toast(`Només hi ha ${avail} uts disponibles`, 'err');
   const old = editingSaleId ? state.sales.find(s => s.id === editingSaleId) : null;
   const unitCost = old && old.productId === pid ? old.unitCost : p.unitCost;
   const data = {
@@ -1080,7 +1084,7 @@ function saveSale() {
   if (old) Object.assign(old, data);
   else state.sales.push({ id: uid(), ...data, createdAt: Date.now() });
   dlgSale.close();
-  commit(old ? 'Venta actualizada' : 'Venta registrada');
+  commit(old ? 'Venda actualitzada' : 'Venda registrada');
 }
 formSale.addEventListener('submit', e => { e.preventDefault(); saveSale(); });
 
@@ -1102,10 +1106,10 @@ async function download(name, text, type = 'text/csv;charset=utf-8') {
   if (dl) {
     try {
       await dl.save({ filename: name, data: text });
-      toast('Archivo guardado: ' + name);
+      toast('Fitxer desat: ' + name);
     } catch (e) {
-      if (e && e.code === 'declined') toast('Descarga cancelada');
-      else toast('No se pudo descargar el archivo' + (e && e.code ? ' (' + e.code + ')' : ''), 'err');
+      if (e && e.code === 'declined') toast('Descàrrega cancel·lada');
+      else toast('No s’ha pogut descarregar el fitxer' + (e && e.code ? ' (' + e.code + ')' : ''), 'err');
     }
     return;
   }
@@ -1119,13 +1123,13 @@ async function download(name, text, type = 'text/csv;charset=utf-8') {
 function exportSalesCSV() {
   const rows = [...state.sales].sort((a, b) => a.date.localeCompare(b.date)).map(s => {
     const f = fin(s), p = productById(s.productId);
-    return [s.date, p?.name || '', p?.sku || '', s.channel, s.qty, fmt2(s.unitPrice), fmt2(s.unitCost), fmt2(f.revenue), fmt2(f.cost), fmt2(f.fees), fmt2(f.profit), s.notes || ''];
+    return [s.date, p?.name || '', p?.sku || '', chanLabel(s.channel), s.qty, fmt2(s.unitPrice), fmt2(s.unitCost), fmt2(f.revenue), fmt2(f.cost), fmt2(f.fees), fmt2(f.profit), s.notes || ''];
   });
-  download(`ventas-${today()}.csv`, toCSV(['Fecha', 'Producto', 'SKU', 'Canal', 'Uds', 'Precio/ud', 'Coste/ud', 'Ingreso', 'Coste', 'Gastos', 'Beneficio', 'Notas'], rows));
+  download(`vendes-${today()}.csv`, toCSV(['Data', 'Producte', 'SKU', 'Canal', 'Unitats', 'Preu/ut', 'Cost/ut', 'Ingrés', 'Cost', 'Despeses', 'Benefici', 'Notes'], rows));
 }
 function exportStockCSV() {
-  const rows = state.products.map(p => [p.purchaseDate, p.name, p.sku || '', p.category || '', p.source || '', fmt2(p.unitCost), p.qtyBought, soldQty(p.id), stockOf(p), fmt2(stockOf(p) * p.unitCost)]);
-  download(`stock-${today()}.csv`, toCSV(['Compra', 'Producto', 'SKU', 'Categoría', 'Origen', 'Coste/ud', 'Compradas', 'Vendidas', 'Stock', 'Valor stock'], rows));
+  const rows = state.products.map(p => [p.purchaseDate, p.name, p.sku || '', catLabel(p.category) || '', p.source || '', fmt2(p.unitCost), p.qtyBought, soldQty(p.id), stockOf(p), fmt2(stockOf(p) * p.unitCost)]);
+  download(`estoc-${today()}.csv`, toCSV(['Compra', 'Producte', 'SKU', 'Categoria', 'Origen', 'Cost/ut', 'Comprades', 'Venudes', 'Estoc', 'Valor estoc'], rows));
 }
 function exportMonthlyCSV() {
   const rows = [...monthsAvailable()].reverse().map(m => {
@@ -1133,15 +1137,15 @@ function exportMonthlyCSV() {
     const inv = state.products.filter(p => p.purchaseDate.startsWith(m)).reduce((a, p) => a + purchaseCost(p), 0);
     return [m, fmt2(inv), t.count, t.units, fmt2(t.revenue), fmt2(t.cost), fmt2(t.fees), fmt2(t.profit), (t.margin * 100).toFixed(1).replace('.', ',') + '%'];
   });
-  download(`resumen-mensual-${today()}.csv`, toCSV(['Mes', 'Compras', 'Ventas', 'Uds', 'Ingresos', 'Coste', 'Gastos', 'Beneficio', 'Margen'], rows));
+  download(`resum-mensual-${today()}.csv`, toCSV(['Mes', 'Compres', 'Vendes', 'Unitats', 'Ingressos', 'Cost', 'Despeses', 'Benefici', 'Marge'], rows));
 }
 
 function loadDemo() {
   const now = new Date();
   const d = (off, day) => localISO(new Date(now.getFullYear(), now.getMonth() + off, day));
-  const p1 = { id: uid(), name: 'Zapatillas Nike Air Max 90 T42', sku: 'NK-AM90-42', category: 'Calzado', unitCost: 65, qtyBought: 3, purchaseDate: d(-3, 5), source: 'Mercadillo', notes: '', createdAt: Date.now() };
-  const p2 = { id: uid(), name: 'Chaqueta vintage Levi\'s talla M', sku: '', category: 'Ropa', unitCost: 12, qtyBought: 5, purchaseDate: d(-2, 10), source: 'Vinted', notes: '', createdAt: Date.now() };
-  const p3 = { id: uid(), name: 'Auriculares Sony WH-1000XM4', sku: 'SONY-XM4', category: 'Electrónica', unitCost: 110, qtyBought: 2, purchaseDate: d(-1, 3), source: 'Wallapop', notes: '', createdAt: Date.now() };
+  const p1 = { id: uid(), name: 'Sabatilles Nike Air Max 90 T42', sku: 'NK-AM90-42', category: 'Calzado', unitCost: 65, qtyBought: 3, purchaseDate: d(-3, 5), source: 'Mercat de segona mà', notes: '', createdAt: Date.now() };
+  const p2 = { id: uid(), name: 'Jaqueta vintage Levi\'s talla M', sku: '', category: 'Ropa', unitCost: 12, qtyBought: 5, purchaseDate: d(-2, 10), source: 'Vinted', notes: '', createdAt: Date.now() };
+  const p3 = { id: uid(), name: 'Auriculars Sony WH-1000XM4', sku: 'SONY-XM4', category: 'Electrónica', unitCost: 110, qtyBought: 2, purchaseDate: d(-1, 3), source: 'Wallapop', notes: '', createdAt: Date.now() };
   const sale = (p, off, day, qty, unitPrice, fees, channel) => ({ id: uid(), productId: p.id, date: d(off, day), qty, unitPrice, fees, channel, notes: '', unitCost: p.unitCost, createdAt: Date.now() });
   state = sanitize({
     products: [p1, p2, p3],
@@ -1164,24 +1168,24 @@ const actions = {
   'del-product': async id => {
     const p = productById(id);
     if (!p) return;
-    if (soldQty(id) > 0) return toast('No se puede borrar: tiene ventas registradas. Bórralas antes.', 'err');
-    if (!(await askConfirm(`¿Borrar "${p.name}"?`, 'Borrar'))) return;
+    if (soldQty(id) > 0) return toast('No es pot esborrar: té vendes registrades. Esborra-les abans.', 'err');
+    if (!(await askConfirm(`Esborrar «${p.name}»?`, 'Esborra'))) return;
     state.products = state.products.filter(x => x.id !== id);
-    commit('Producto borrado');
+    commit('Producte esborrat');
   },
   'sell-from': id => openSale(null, id),
   'new-sale': () => openSale(null),
   'edit-sale': id => openSale(state.sales.find(s => s.id === id)),
   'del-sale': async id => {
-    if (!(await askConfirm('¿Borrar esta venta? Las unidades volverán al stock.', 'Borrar'))) return;
+    if (!(await askConfirm('Esborrar aquesta venda? Les unitats tornaran a l’estoc.', 'Esborra'))) return;
     state.sales = state.sales.filter(s => s.id !== id);
-    commit('Venta borrada');
+    commit('Venda esborrada');
   },
   'save-low': () => {
     const v = parseInt($('#low').value, 10);
-    if (!(v >= 0)) return toast('Introduce un número válido', 'err');
+    if (!(v >= 0)) return toast('Introdueix un número vàlid', 'err');
     state.settings.lowStock = v;
-    commit('Ajuste guardado');
+    commit('Ajust desat');
   },
   'csv-sales': exportSalesCSV,
   'csv-stock': exportStockCSV,
@@ -1189,16 +1193,16 @@ const actions = {
   'export-json': () => download(`reventa-copia-${today()}.json`, JSON.stringify(state, null, 2), 'application/json'),
   'import-json': () => $('#file-import').click(),
   demo: async () => {
-    if ((state.products.length || state.sales.length) && !(await askConfirm('Esto reemplazará tus datos actuales por los de ejemplo. ¿Continuar?', 'Cargar'))) return;
+    if ((state.products.length || state.sales.length) && !(await askConfirm('Això substituirà les teves dades actuals per les d’exemple. Continuar?', 'Carrega'))) return;
     loadDemo();
     ui.period = currentMonth();
-    commit('Datos de ejemplo cargados');
+    commit('Dades d’exemple carregades');
   },
   reset: async () => {
-    if (!(await askConfirm('¿Seguro? Se borrarán TODOS los productos y ventas.', 'Sí, continuar'))) return;
-    if (!(await askConfirm('Última confirmación: esta acción no se puede deshacer.', 'Borrar todo'))) return;
+    if (!(await askConfirm('Segur? S’esborraran TOTS els productes i vendes.', 'Sí, continua'))) return;
+    if (!(await askConfirm('Última confirmació: aquesta acció no es pot desfer.', 'Esborra-ho tot'))) return;
     state = emptyState();
-    commit('Datos borrados');
+    commit('Dades esborrades');
   },
   close: (_, el) => el.closest('dialog').close(),
   logout: () => { try { localStorage.removeItem(KEY); } catch (e) {} if (window.reventaSignOut) window.reventaSignOut(); },
@@ -1230,12 +1234,12 @@ $('#file-import').addEventListener('change', async e => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.products) || !Array.isArray(data.sales)) throw new Error('el archivo no es una copia válida');
-    if (!(await askConfirm(`Restaurar: ${data.products.length} productos y ${data.sales.length} ventas. Reemplazará los datos actuales.`, 'Restaurar'))) return;
+    if (!Array.isArray(data.products) || !Array.isArray(data.sales)) throw new Error('el fitxer no és una còpia vàlida');
+    if (!(await askConfirm(`Restaura: ${data.products.length} productes i ${data.sales.length} vendes. Substituirà les dades actuals.`, 'Restaura'))) return;
     state = sanitize(data);
-    commit('Copia restaurada');
+    commit('Còpia restaurada');
   } catch (err) {
-    toast('Error al restaurar: ' + err.message, 'err');
+    toast('Error en restaurar: ' + err.message, 'err');
   }
 });
 
@@ -1248,8 +1252,8 @@ render();
   if (ns) {
     startCloud(ns);
   } else {
-    setSync('Solo en este dispositivo');
-    if (!storageOk) toast('Este navegador no permite guardar datos: descarga copias desde Ajustes.', 'err');
+    setSync('Només en aquest dispositiu');
+    if (!storageOk) toast('Aquest navegador no permet desar dades: descarrega còpies des d’Ajustos.', 'err');
     else if (startNotice) toast(startNotice, 'err');
   }
 })();
