@@ -588,7 +588,7 @@ const initial = location.hash.slice(1);
 const ui = {
   view: VIEWS.includes(initial) ? initial : 'resumen',
   period: currentMonth(),
-  qStock: '', catStock: '', qSales: '', chanSales: ''
+  qStock: '', catStock: '', qSales: '', chanSales: '', showEmpty: false
 };
 let editingProductId = null;
 let pendingPhoto = null;
@@ -699,6 +699,7 @@ function renderStock() {
         <option value="">Totes les categories</option>
         ${CATEGORIES.map(c => opt(c, catLabel(c), ui.catStock)).join('')}
       </select>
+      <label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-bind="showEmpty" data-partial="stock"${ui.showEmpty ? ' checked' : ''}> Mostra esgotats</label>
     </div>
     <div class="card" style="padding:0"><div id="stock-table" class="tw"></div></div>`;
   renderStockTable();
@@ -707,11 +708,11 @@ function renderStock() {
 function renderStockTable() {
   const q = ui.qStock.trim().toLowerCase();
   const list = state.products
-    .filter(p => (!ui.catStock || p.category === ui.catStock) && (!q || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(q)))
+    .filter(p => (ui.showEmpty || stockOf(p) > 0) && (!ui.catStock || p.category === ui.catStock) && (!q || (p.name + ' ' + (p.sku || '')).toLowerCase().includes(q)))
     .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''));
   const el = $('#stock-table');
   if (!list.length) {
-    el.innerHTML = `<div class="empty">${state.products.length ? 'Cap producte coincideix amb el filtre.' : 'Encara no tens productes. Prem «+ Nou producte».'}</div>`;
+    el.innerHTML = `<div class="empty">${!state.products.length ? 'Encara no tens productes. Prem «+ Nou producte».' : (q || ui.catStock || ui.showEmpty) ? 'Cap producte coincideix amb el filtre.' : 'Tot l’estoc està venut. Marca «Mostra esgotats» per veure’ls.'}</div>`;
     return;
   }
   const body = list.map(p => {
@@ -1220,13 +1221,15 @@ document.addEventListener('click', e => {
   if (fn) fn(el.dataset.id, el);
 });
 
-document.addEventListener('input', e => {
+const onBind = e => {
   const k = e.target.dataset.bind;
   if (!k) return;
-  ui[k] = e.target.value;
+  ui[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (e.target.dataset.partial) partials[e.target.dataset.partial]();
   else render();
-});
+};
+document.addEventListener('input', onBind);
+document.addEventListener('change', onBind);
 
 $('#file-import').addEventListener('change', async e => {
   const file = e.target.files[0];
