@@ -279,6 +279,7 @@ svg{display:block} svg text{font-size:11px}
     </div>
     <label>Comissions + enviament, total de la venda (€)<input name="fees" type="number" step="0.01" min="0" value="0"></label>
     <label>Notes<input name="notes" maxlength="200" placeholder="Opcional"></label>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="done" style="width:auto"> Venda completada (ja acceptada)</label>
     <div class="preview" id="sale-preview"></div>
     <div class="acts">
       <button type="button" class="btn" data-act="close">Cancel·la</button>
@@ -580,8 +581,8 @@ function monthsAvailable() { // newest first
 }
 const inPeriod = date => ui.period === 'all' || date.slice(0, 7) === ui.period;
 const periodLabel = () => (ui.period === 'all' ? 'Historial complet' : monthLabel(ui.period));
-const stockBadge = st => st <= 0 ? '<span class="badge b-out">Esgotat</span>'
-  : st <= state.settings.lowStock ? '<span class="badge b-low">Baix</span>' : '';
+const isDone = s => s.done !== false; // las ventas antiguas no tienen campo y cuentan como completadas
+const doneSales = () => state.sales.filter(isDone);
 
 // ---------- UI state ----------
 const initial = location.hash.slice(1);
@@ -604,7 +605,6 @@ function periodSelect() {
   </select>`;
 }
 
-function stockColumnBadge(p) { return stockBadge(stockOf(p)); }
 
 // ---------- chart ----------
 function barChart(rows) {
@@ -636,14 +636,14 @@ function barChart(rows) {
 
 // ---------- views ----------
 function renderDashboard() {
-  const sales = state.sales.filter(s => inPeriod(s.date));
+  const sales = doneSales().filter(s => inPeriod(s.date));
   const t = sumSales(sales);
   const invested = state.products.reduce((a, p) => a + purchaseCost(p), 0);
   const stockUnits = state.products.reduce((a, p) => a + stockOf(p), 0);
   const stockValue = state.products.reduce((a, p) => a + stockOf(p) * p.unitCost, 0);
-  const allProfit = sumSales(state.sales).profit;
+  const allProfit = sumSales(doneSales()).profit;
   const rows = lastMonths(12).map(m => {
-    const ms = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    const ms = sumSales(doneSales().filter(s => s.date.startsWith(m)));
     return { label: shortMonth(m), values: [
       { v: ms.revenue, cls: 'bar-rev', name: 'Ingressos' },
       { v: ms.profit, cls: 'bar-pro', name: 'Benefici' }
@@ -723,7 +723,7 @@ function renderStockTable() {
       <td class="r">${eur(p.unitCost)}</td>
       <td class="r">${p.qtyBought}</td>
       <td class="r">${sold}</td>
-      <td class="r"><b>${st}</b>${stockBadge(st)}</td>
+      <td class="r"><b>${st}</b></td>
       <td class="r">${eur(st * p.unitCost)}</td>
       <td class="r"><div class="links">
         <button class="btn btn-sm" data-act="sell-from" data-id="${p.id}" ${st <= 0 ? 'disabled' : ''}>Vendre</button>
@@ -773,7 +773,7 @@ function renderSalesTable() {
     const f = fin(s), p = productById(s.productId);
     return `<tr>
       <td>${esc(s.date)}</td>
-      <td><b>${esc(p ? p.name : 'Producte eliminat')}</b>${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td>
+      <td><b>${esc(p ? p.name : 'Producte eliminat')}</b>${isDone(s) ? '' : ' <span class="badge b-low">Pendent</span>'}${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td>
       <td>${esc(chanLabel(s.channel))}</td>
       <td class="r">${s.qty}</td>
       <td class="r">${eur(s.unitPrice)}</td>
@@ -782,12 +782,13 @@ function renderSalesTable() {
       <td class="r">${eur(f.fees)}</td>
       <td class="r ${cls(f.profit)}"><b>${eur(f.profit)}</b></td>
       <td class="r"><div class="links">
+        ${isDone(s) ? '' : `<button class="btn btn-sm btn-primary" data-act="complete-sale" data-id="${s.id}">Completa</button>`}
         <button class="btn btn-sm" data-act="edit-sale" data-id="${s.id}">Edita</button>
         <button class="btn btn-sm btn-danger" data-act="del-sale" data-id="${s.id}">Esborra</button>
       </div></td>
     </tr>`;
   }).join('');
-  const t = sumSales(list);
+  const t = sumSales(list.filter(isDone));
   el.innerHTML = `<table>
     <thead><tr><th>Data</th><th>Producte</th><th>Canal</th><th class="r">Unitats</th><th class="r">Preu/ut</th><th class="r">Ingrés</th><th class="r">Cost</th><th class="r">Despeses</th><th class="r">Benefici</th><th></th></tr></thead>
     <tbody>${body}</tbody>
@@ -796,7 +797,7 @@ function renderSalesTable() {
 }
 
 function groupTable(title, labelHead, keyOf, labeler = v => v) {
-  const ss = state.sales.filter(s => inPeriod(s.date));
+  const ss = doneSales().filter(s => inPeriod(s.date));
   const map = {};
   for (const s of ss) { const k = keyOf(s) || '—'; (map[k] ||= []).push(s); }
   const lines = Object.entries(map).map(([k, list]) => ({ k, t: sumSales(list) })).sort((a, b) => b.t.profit - a.t.profit);
@@ -812,7 +813,7 @@ function groupTable(title, labelHead, keyOf, labeler = v => v) {
 function renderReports() {
   const months = monthsAvailable();
   const rows = months.map(m => {
-    const t = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    const t = sumSales(doneSales().filter(s => s.date.startsWith(m)));
     const inv = state.products.filter(p => p.purchaseDate.startsWith(m)).reduce((a, p) => a + purchaseCost(p), 0);
     return { m, t, inv };
   });
@@ -848,13 +849,6 @@ function renderReports() {
 function renderSettings() {
   app.innerHTML = `
     <div class="head"><h2>Ajustos i dades</h2></div>
-    <div class="card">
-      <h3>Alertes d’estoc</h3>
-      <div class="toolbar">
-        <label>Avisa quan quedin ≤ <input id="low" type="number" min="0" step="1" value="${state.settings.lowStock}" style="width:90px"> uts</label>
-        <button class="btn btn-primary" data-act="save-low">Desa</button>
-      </div>
-    </div>
     <div class="card">
       <h3>Còpia de seguretat</h3>
       <p class="hint">Les teves dades es desen en aquest navegador. Descarrega una còpia de tant en tant, sobretot abans de canviar de dispositiu o esborrar la memòria cau del navegador.</p>
@@ -1050,6 +1044,7 @@ function openSale(sale, presetId) {
     fees: sale ? sale.fees : 0,
     notes: sale?.notes || ''
   });
+  fld(formSale, 'done').checked = sale ? isDone(sale) : false;
   dlgSale.showModal();
   updateSalePreview();
 }
@@ -1075,7 +1070,8 @@ function saveSale() {
     qty, unitPrice, fees,
     channel: fld(formSale, 'channel').value,
     notes: fld(formSale, 'notes').value.trim(),
-    unitCost
+    unitCost,
+    done: fld(formSale, 'done').checked
   };
   if (old) Object.assign(old, data);
   else state.sales.push({ id: uid(), ...data, createdAt: Date.now() });
@@ -1119,9 +1115,9 @@ async function download(name, text, type = 'text/csv;charset=utf-8') {
 function exportSalesCSV() {
   const rows = [...state.sales].sort((a, b) => a.date.localeCompare(b.date)).map(s => {
     const f = fin(s), p = productById(s.productId);
-    return [s.date, p?.name || '', p?.sku || '', chanLabel(s.channel), s.qty, fmt2(s.unitPrice), fmt2(s.unitCost), fmt2(f.revenue), fmt2(f.cost), fmt2(f.fees), fmt2(f.profit), s.notes || ''];
+    return [s.date, p?.name || '', p?.sku || '', chanLabel(s.channel), s.qty, fmt2(s.unitPrice), fmt2(s.unitCost), fmt2(f.revenue), fmt2(f.cost), fmt2(f.fees), fmt2(f.profit), s.notes || '', isDone(s) ? 'Completada' : 'Pendent'];
   });
-  download(`vendes-${today()}.csv`, toCSV(['Data', 'Producte', 'SKU', 'Canal', 'Unitats', 'Preu/ut', 'Cost/ut', 'Ingrés', 'Cost', 'Despeses', 'Benefici', 'Notes'], rows));
+  download(`vendes-${today()}.csv`, toCSV(['Data', 'Producte', 'SKU', 'Canal', 'Unitats', 'Preu/ut', 'Cost/ut', 'Ingrés', 'Cost', 'Despeses', 'Benefici', 'Notes', 'Estat'], rows));
 }
 function exportStockCSV() {
   const rows = state.products.map(p => [p.purchaseDate, p.name, p.sku || '', catLabel(p.category) || '', p.source || '', fmt2(p.unitCost), p.qtyBought, soldQty(p.id), stockOf(p), fmt2(stockOf(p) * p.unitCost)]);
@@ -1129,7 +1125,7 @@ function exportStockCSV() {
 }
 function exportMonthlyCSV() {
   const rows = [...monthsAvailable()].reverse().map(m => {
-    const t = sumSales(state.sales.filter(s => s.date.startsWith(m)));
+    const t = sumSales(doneSales().filter(s => s.date.startsWith(m)));
     const inv = state.products.filter(p => p.purchaseDate.startsWith(m)).reduce((a, p) => a + purchaseCost(p), 0);
     return [m, fmt2(inv), t.count, t.units, fmt2(t.revenue), fmt2(t.cost), fmt2(t.fees), fmt2(t.profit), (t.margin * 100).toFixed(1).replace('.', ',') + '%'];
   });
@@ -1142,7 +1138,7 @@ function loadDemo() {
   const p1 = { id: uid(), name: 'Sabatilles Nike Air Max 90 T42', sku: 'NK-AM90-42', category: 'Calzado', unitCost: 65, qtyBought: 3, purchaseDate: d(-3, 5), source: 'Mercat de segona mà', notes: '', createdAt: Date.now() };
   const p2 = { id: uid(), name: 'Jaqueta vintage Levi\'s talla M', sku: '', category: 'Ropa', unitCost: 12, qtyBought: 5, purchaseDate: d(-2, 10), source: 'Vinted', notes: '', createdAt: Date.now() };
   const p3 = { id: uid(), name: 'Auriculars Sony WH-1000XM4', sku: 'SONY-XM4', category: 'Electrónica', unitCost: 110, qtyBought: 2, purchaseDate: d(-1, 3), source: 'Wallapop', notes: '', createdAt: Date.now() };
-  const sale = (p, off, day, qty, unitPrice, fees, channel) => ({ id: uid(), productId: p.id, date: d(off, day), qty, unitPrice, fees, channel, notes: '', unitCost: p.unitCost, createdAt: Date.now() });
+  const sale = (p, off, day, qty, unitPrice, fees, channel) => ({ id: uid(), productId: p.id, date: d(off, day), qty, unitPrice, fees, channel, notes: '', unitCost: p.unitCost, done: true, createdAt: Date.now() });
   state = sanitize({
     products: [p1, p2, p3],
     sales: [
@@ -1172,16 +1168,11 @@ const actions = {
   'sell-from': id => openSale(null, id),
   'new-sale': () => openSale(null),
   'edit-sale': id => openSale(state.sales.find(s => s.id === id)),
+  'complete-sale': id => { const s = state.sales.find(x => x.id === id); if (!s) return; s.done = true; commit('Venda completada'); },
   'del-sale': async id => {
     if (!(await askConfirm('Esborrar aquesta venda? Les unitats tornaran a l’estoc.', 'Esborra'))) return;
     state.sales = state.sales.filter(s => s.id !== id);
     commit('Venda esborrada');
-  },
-  'save-low': () => {
-    const v = parseInt($('#low').value, 10);
-    if (!(v >= 0)) return toast('Introdueix un número vàlid', 'err');
-    state.settings.lowStock = v;
-    commit('Ajust desat');
   },
   'csv-sales': exportSalesCSV,
   'csv-stock': exportStockCSV,
