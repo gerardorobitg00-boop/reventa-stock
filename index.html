@@ -642,7 +642,6 @@ function renderDashboard() {
   const stockUnits = state.products.reduce((a, p) => a + stockOf(p), 0);
   const stockValue = state.products.reduce((a, p) => a + stockOf(p) * p.unitCost, 0);
   const allProfit = sumSales(state.sales).profit;
-  const low = state.products.filter(p => stockOf(p) <= state.settings.lowStock).sort((a, b) => stockOf(a) - stockOf(b));
   const rows = lastMonths(12).map(m => {
     const ms = sumSales(state.sales.filter(s => s.date.startsWith(m)));
     return { label: shortMonth(m), values: [
@@ -676,10 +675,6 @@ function renderDashboard() {
           <div><span>Unitats en estoc</span><b>${numFmt(stockUnits)}</b></div>
           <div><span>Benefici històric total</span><b class="${cls(allProfit)}">${eur(allProfit)}</b></div>
         </div>
-        <h3 style="margin-top:16px">Estoc baix o esgotat</h3>
-        ${low.length
-          ? low.slice(0, 8).map(p => `<div class="alert-item"><span>${esc(p.name)}</span><span>${stockOf(p)} uts ${stockColumnBadge(p)}</span></div>`).join('')
-          : '<div class="sub">Tot l’estoc està per sobre del llindar.</div>'}
       </div>
     </div>
     <div class="card"><h3>Top productes · ${esc(periodLabel())}</h3>
